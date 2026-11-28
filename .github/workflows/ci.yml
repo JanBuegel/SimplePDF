@@ -1,6 +1,6 @@
 name: CI
 
-# Push to main and pull requests: lint, test and build the Windows packages.
+# Push to main and pull requests: lint, test and build the Windows and Linux packages.
 # Pushed tag v<version>: the same, then publish the packages as a GitHub release.
 # CI.md describes the jobs and the release contract.
 
@@ -83,6 +83,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The check job lints the Linux build; this covers the cfg(windows) code (hotkeys, Velopack).
+      - name: Clippy (Windows target)
+        run: |
+          rustup component add clippy --toolchain stable
+          cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+
       - name: pdfium.dll
         run: scripts/fetch-pdfium.sh --windows
 
@@ -111,10 +117,83 @@ jobs:
           path: dist/releases/
           if-no-files-found: error
 
+  linux:
+    name: Linux tarball
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version (expected v$version)"
+            exit 1
+          fi
+          # Software centres show the version from the metainfo of the Flatpak.
+          metainfo=data/io.github.janbuegel.Blattwerk.metainfo.xml
+          grep -q "<release version=\"$version\"" "$metainfo" || { echo "::error::$version missing in $metainfo"; exit 1; }
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: libpdfium.so
+        run: scripts/fetch-pdfium.sh
+
+      # Built on the runner's Ubuntu rather than a newer distribution, so the binary needs an older glibc.
+      - name: Build and package
+        run: scripts/package-linux.sh
+
+      - name: Expected package files
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          name=blattwerk-$version-linux-x86_64
+          [[ -s dist/$name.tar.gz ]] || { echo "::error::missing dist/$name.tar.gz"; exit 1; }
+          for f in blattwerk libpdfium.so README.txt; do
+            tar -tzf "dist/$name.tar.gz" | grep -qx "$name/$f" || { echo "::error::$f missing in $name.tar.gz"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Blattwerk-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  flatpak:
+    name: Linux Flatpak
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+
+      # The Flatpak build has no network; build.sh fetches the crates beforehand, as locally.
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Vendor crates
+        run: packaging/flatpak/build.sh --vendor-only
+
+      # Builds with --install-deps-from=flathub and uploads the bundle as workflow artifact.
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: packaging/flatpak/io.github.janbuegel.Blattwerk.yml
+          bundle: blattwerk-${{ steps.version.outputs.version }}-linux-x86_64.flatpak
+          artifact-name: Blattwerk-flatpak
+          cache-key: flatpak-builder-${{ github.sha }}
+
   release:
     name: GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, package]
+    needs: [check, package, linux, flatpak]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,6 +208,16 @@ jobs:
           name: Blattwerk-windows
           path: dist/releases
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: Blattwerk-linux
+          path: dist/linux
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Blattwerk-flatpak
+          path: dist/flatpak
+
       - name: Release notes
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -140,6 +229,8 @@ jobs:
             echo
             echo "- **Blattwerk-win-Setup.exe**: installer (per user, no admin rights). Updates an existing installation."
             echo "- **Blattwerk-win-Portable.zip**: no installation, unzip and start \`Blattwerk.exe\`."
+            echo "- **blattwerk-$version-linux-x86_64.flatpak**: Linux. Install with \`flatpak install --user blattwerk-$version-linux-x86_64.flatpak\` (needs the Flathub remote for the runtime)."
+            echo "- **blattwerk-$version-linux-x86_64.tar.gz**: Linux, portable. Unpack and start \`./blattwerk\`."
             echo
             echo "Not code-signed: if SmartScreen warns, choose *More info → Run anyway*."
             echo
@@ -162,7 +253,12 @@ jobs:
             dist/releases/RELEASES
             dist/releases/releases.win.json
             dist/releases/assets.win.json
+            "dist/linux/blattwerk-$version-linux-x86_64.tar.gz"
+            "dist/flatpak/blattwerk-$version-linux-x86_64.flatpak"
           )
+          for f in "${files[@]}"; do
+            [[ -s $f ]] || { echo "::error::missing $f"; exit 1; }
+          done
           # A re-run after a partial failure finds the release already there and replaces its files.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

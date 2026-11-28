@@ -3,3 +3,7 @@
 /dist
 /agent.local.md
 *.companionconfig
+/.flatpak-builder
+/packaging/flatpak/.build
+/packaging/flatpak/.repo
+/packaging/flatpak/.app

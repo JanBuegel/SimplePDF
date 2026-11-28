@@ -5,6 +5,8 @@
 - **SimplePDF heißt jetzt Blattwerk.** Programm, Fenstertitel, Installer und Downloads tragen den neuen Namen: `Blattwerk-win-Setup.exe`, `Blattwerk-win-Portable.zip`, Programmdatei `blattwerk.exe`. OSC-Befehle, Ports und Kommandozeilenoptionen bleiben gleich.
 - **Bestehende SimplePDF-Installationen werden nicht aktualisiert.** Der Installer legt Blattwerk unter `%LocalAppData%\Blattwerk` neben ein vorhandenes SimplePDF. SimplePDF danach unter *Einstellungen → Apps* deinstallieren und Verknüpfungen auf `%LocalAppData%\Blattwerk\current\blattwerk.exe` umstellen. Das Protokoll liegt jetzt in `%LocalAppData%\Blattwerk\blattwerk.log`.
 - Die Umgebungsvariablen heißen `BLATTWERK_…`; die alten `SIMPLEPDF_…` funktionieren weiter.
+- **Linux:** Blattwerk läuft unter Linux, als Flatpak (`blattwerk-<version>-linux-x86_64.flatpak`) und als portables Archiv (`blattwerk-<version>-linux-x86_64.tar.gz`). „Clicker global“ gibt es dort nicht; Dateien per Drag & Drop öffnen geht unter Wayland nicht. Protokoll unter `~/.local/state/blattwerk/blattwerk.log`.
+- Pdfium ist auf eine feste Version festgelegt (chromium/8179), damit jeder Build dieselbe Bibliothek mitbringt.
 
 ## 0.1.5 – 2026-10-26
 
