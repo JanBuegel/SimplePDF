@@ -22,7 +22,7 @@ use crate::command::{Command, Mode, UserEvent};
 use crate::library::Library;
 use crate::state::Presentation;
 
-/// Simple PDF presenter: overview / fullscreen, remote controllable via OSC (Bitfocus Companion).
+/// Blattwerk, a PDF presenter: overview / fullscreen, remote controllable via OSC (Bitfocus Companion).
 #[derive(Parser)]
 #[command(version)]
 struct Args {
@@ -60,13 +60,13 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     logfile::init();
     log::info!(
-        "======== SimplePDF {} started: {:?}",
+        "======== Blattwerk {} started: {:?}",
         env!("CARGO_PKG_VERSION"),
         std::env::args().collect::<Vec<_>>()
     );
-    for (k, v) in
-        std::env::vars().filter(|(k, _)| k.starts_with("SIMPLEPDF_") || k.starts_with("WGPU_"))
-    {
+    for (k, v) in std::env::vars().filter(|(k, _)| {
+        app::ENV_PREFIXES.iter().any(|p| k.starts_with(p)) || k.starts_with("WGPU_")
+    }) {
         log::info!("{k}={v}");
     }
 

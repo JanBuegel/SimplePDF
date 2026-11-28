@@ -11,9 +11,9 @@ if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 $pack = "dist\pack"
 Remove-Item -Recurse -Force $pack -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $pack | Out-Null
-Copy-Item target\release\simplepdf.exe, pdfium\bin\pdfium.dll $pack
+Copy-Item target\release\blattwerk.exe, pdfium\bin\pdfium.dll $pack
 
-vpk pack --packId SimplePDF --packVersion $version --packTitle SimplePDF `
-    --packDir $pack --mainExe simplepdf.exe --outputDir dist\releases
+vpk pack --packId Blattwerk --packVersion $version --packTitle Blattwerk `
+    --packDir $pack --mainExe blattwerk.exe --outputDir dist\releases
 if ($LASTEXITCODE -ne 0) { throw "vpk pack failed" }
 Get-ChildItem dist\releases

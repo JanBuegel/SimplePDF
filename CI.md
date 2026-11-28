@@ -14,8 +14,8 @@ The Windows build is a cross-build: it runs on Linux and needs no Windows machin
 ## Jobs
 
 - **`check`** (Linux host): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. The tests need no Pdfium library.
-- **`package`**: cross-builds `simplepdf.exe` for `x86_64-pc-windows-gnu`, packs it with `vpk` and uploads `dist/releases/` as the workflow artifact `SimplePDF-windows`. It fails if one of the release files below is missing or if the exe is not a GUI executable. On a tag it first compares the tag with the version in `Cargo.toml` and fails before the build if they differ.
-- **`release`** (tags only, needs both other jobs): creates the GitHub release `SimplePDF <version>` for the tag and attaches the files. The notes are the download text plus the section of this version from `CHANGELOG.md`. If the release already exists (re-run, or created by hand), the job only replaces its files and leaves title and notes alone.
+- **`package`**: cross-builds `blattwerk.exe` for `x86_64-pc-windows-gnu`, packs it with `vpk` and uploads `dist/releases/` as the workflow artifact `Blattwerk-windows`. It fails if one of the release files below is missing or if the exe is not a GUI executable. On a tag it first compares the tag with the version in `Cargo.toml` and fails before the build if they differ.
+- **`release`** (tags only, needs both other jobs): creates the GitHub release `Blattwerk <version>` for the tag and attaches the files. The notes are the download text plus the section of this version from `CHANGELOG.md`. If the release already exists (re-run, or created by hand), the job only replaces its files and leaves title and notes alone.
 
 Only `release` has write access to the repository (`contents: write`); the other jobs are read-only.
 
@@ -29,17 +29,17 @@ The release is published right away, not as a draft, and becomes "latest".
 
 ## Release contract
 
-The Toolcase launcher installs SimplePDF from GitHub releases, and Velopack's `UpdateManager` reads the feed files. Both depend on these names:
+The Toolcase launcher installs Blattwerk from GitHub releases, and Velopack's `UpdateManager` reads the feed files. Both depend on these names:
 
 | | |
 |---|---|
 | Tag | `v<version>`, same version as `Cargo.toml` |
-| Portable build (Toolcase downloads this) | `SimplePDF-win-Portable.zip` |
-| Installer | `SimplePDF-win-Setup.exe` |
-| Velopack package | `SimplePDF-<version>-full.nupkg` |
+| Portable build (Toolcase downloads this) | `Blattwerk-win-Portable.zip` |
+| Installer | `Blattwerk-win-Setup.exe` |
+| Velopack package | `Blattwerk-<version>-full.nupkg` |
 | Velopack feed | `RELEASES`, `releases.win.json`, `assets.win.json` |
 
-The names come from `vpk` and the `--packId SimplePDF` in `scripts/package-windows.sh`. Renaming the pack id breaks the launcher and the updates of installed copies.
+The names come from `vpk` and the `--packId Blattwerk` in `scripts/package-windows.sh`. Renaming the pack id breaks the launcher and the updates of installed copies. It was renamed once, from `SimplePDF` to `Blattwerk` (see `CHANGELOG.md`): installations from before that stay on SimplePDF and have to be replaced by hand.
 
 **No delta packages.** `vpk` writes a `-delta.nupkg` only if the previous `-full.nupkg` is in `dist/releases/` when it runs. CI starts with an empty directory, so every release is a full package. To get deltas, download the last release first (`vpk download github --repoUrl …`) before `scripts/package-windows.sh`.
 
@@ -65,4 +65,4 @@ The names come from `vpk` and the `--packId SimplePDF` in `scripts/package-windo
 
 ## Sanity check for a cross-built exe
 
-`file dist/pack/simplepdf.exe` should say `PE32+ executable (GUI) x86-64, for MS Windows`. `(GUI)` confirms `windows_subsystem = "windows"` took effect; `(console)` means a console window would open on the presentation PC. The `package` job checks this.
+`file dist/pack/blattwerk.exe` should say `PE32+ executable (GUI) x86-64, for MS Windows`. `(GUI)` confirms `windows_subsystem = "windows"` took effect; `(console)` means a console window would open on the presentation PC. The `package` job checks this.

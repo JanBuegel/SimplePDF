@@ -1,6 +1,6 @@
 //! Log file for diagnosing problems on presentation PCs, where release builds have no console.
 //!
-//! Windows: `%LOCALAPPDATA%\SimplePDF\simplepdf.log`, elsewhere `simplepdf.log` in the temp
+//! Windows: `%LOCALAPPDATA%\Blattwerk\blattwerk.log`, elsewhere `blattwerk.log` in the temp
 //! folder. Each start appends to it. Panics are logged too.
 
 use std::fs::{File, OpenOptions};
@@ -19,7 +19,7 @@ struct FileLog {
 impl Log for FileLog {
     fn enabled(&self, meta: &Metadata) -> bool {
         // Everything of our own; only warnings and errors from wgpu, winit and the rest.
-        meta.level() <= Level::Warn || meta.target().starts_with("simplepdf")
+        meta.level() <= Level::Warn || meta.target().starts_with("blattwerk")
     }
 
     fn log(&self, record: &Record) {
@@ -47,8 +47,8 @@ impl Log for FileLog {
 
 pub fn path() -> PathBuf {
     match std::env::var_os("LOCALAPPDATA") {
-        Some(dir) if cfg!(windows) => PathBuf::from(dir).join("SimplePDF").join("simplepdf.log"),
-        _ => std::env::temp_dir().join("simplepdf.log"),
+        Some(dir) if cfg!(windows) => PathBuf::from(dir).join("Blattwerk").join("blattwerk.log"),
+        _ => std::env::temp_dir().join("blattwerk.log"),
     }
 }
 

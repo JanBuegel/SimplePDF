@@ -42,8 +42,8 @@ const RETRY_DROPPED_FRAME: Duration = Duration::from_millis(100);
 /// rendered on the other GPU has to be copied across, and that copy stalls on some drivers while
 /// the other window is fullscreen. So the control window (usually on the internal display, wired
 /// to the integrated GPU) and the output (usually on the external display, wired to the discrete
-/// GPU) each pick their own. Override with `SIMPLEPDF_{CONTROL,OUTPUT}_GPU=low|high|none` and
-/// `SIMPLEPDF_{CONTROL,OUTPUT}_BACKEND=dx12|vulkan|gl`.
+/// GPU) each pick their own. Override with `BLATTWERK_{CONTROL,OUTPUT}_GPU=low|high|none` and
+/// `BLATTWERK_{CONTROL,OUTPUT}_BACKEND=dx12|vulkan|gl`.
 #[derive(Clone, Copy, Debug)]
 struct GpuChoice {
     power: egui_wgpu::wgpu::PowerPreference,
@@ -53,7 +53,7 @@ struct GpuChoice {
 impl GpuChoice {
     fn for_window(role: &str, power: egui_wgpu::wgpu::PowerPreference) -> Self {
         use egui_wgpu::wgpu::{Backends, PowerPreference};
-        let env = |what: &str| std::env::var(format!("SIMPLEPDF_{role}_{what}")).ok();
+        let env = |what: &str| env_setting(&format!("{role}_{what}"));
         let power = match env("GPU").as_deref() {
             Some("low") => PowerPreference::LowPower,
             Some("high") => PowerPreference::HighPerformance,
@@ -71,14 +71,29 @@ impl GpuChoice {
     }
 }
 
-/// Swap chain presentation mode, `SIMPLEPDF_PRESENT=fifo|mailbox|immediate|auto` (default: vsync).
+/// Prefixes of the environment variables that tune the app. `SIMPLEPDF_` is the name before the
+/// rename to Blattwerk and still works, so existing shortcuts and scripts keep their settings.
+pub const ENV_PREFIXES: [&str; 2] = ["BLATTWERK_", "SIMPLEPDF_"];
+
+/// Reads `BLATTWERK_<name>`, falling back to the old `SIMPLEPDF_<name>`.
+fn env_setting(name: &str) -> Option<String> {
+    first_setting(name, |key| std::env::var(key).ok())
+}
+
+fn first_setting(name: &str, get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ENV_PREFIXES
+        .iter()
+        .find_map(|prefix| get(&format!("{prefix}{name}")))
+}
+
+/// Swap chain presentation mode, `BLATTWERK_PRESENT=fifo|mailbox|immediate|auto` (default: vsync).
 fn present_mode() -> egui_wgpu::wgpu::PresentMode {
     use egui_wgpu::wgpu::PresentMode;
-    match std::env::var("SIMPLEPDF_PRESENT").as_deref() {
-        Ok("fifo") => PresentMode::Fifo,
-        Ok("mailbox") => PresentMode::Mailbox,
-        Ok("immediate") => PresentMode::Immediate,
-        Ok("auto") => PresentMode::AutoNoVsync,
+    match env_setting("PRESENT").as_deref() {
+        Some("fifo") => PresentMode::Fifo,
+        Some("mailbox") => PresentMode::Mailbox,
+        Some("immediate") => PresentMode::Immediate,
+        Some("auto") => PresentMode::AutoNoVsync,
         _ => PresentMode::AutoVsync,
     }
 }
@@ -420,7 +435,7 @@ impl App {
                 // Fullscreen only once the swap chain exists: DirectX 12 refuses to create one
                 // for a window that is already fullscreen (0x887A0001).
                 let mut attrs = Window::default_attributes()
-                    .with_title("SimplePDF – Ausgabe")
+                    .with_title("Blattwerk – Ausgabe")
                     .with_decorations(false)
                     .with_window_level(level);
                 if let Some(m) = &monitor {
@@ -561,7 +576,7 @@ impl ApplicationHandler<UserEvent> for App {
 
         let mut attrs = Window::default_attributes()
             .with_title(format!(
-                "SimplePDF {} – Steuerung",
+                "Blattwerk {} – Steuerung",
                 env!("CARGO_PKG_VERSION")
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(1400.0, 900.0));
@@ -718,6 +733,26 @@ impl ApplicationHandler<UserEvent> for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_env_prefix_wins_and_old_one_still_works() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| v.to_string())
+            }
+        };
+        let old_only = env(&[("SIMPLEPDF_PRESENT", "fifo")]);
+        assert_eq!(first_setting("PRESENT", old_only).as_deref(), Some("fifo"));
+        let both = env(&[
+            ("SIMPLEPDF_PRESENT", "fifo"),
+            ("BLATTWERK_PRESENT", "mailbox"),
+        ]);
+        assert_eq!(first_setting("PRESENT", both).as_deref(), Some("mailbox"));
+        assert_eq!(first_setting("PRESENT", env(&[])), None);
+    }
 
     #[test]
     fn presenter_keys_change_pages_not_files() {
