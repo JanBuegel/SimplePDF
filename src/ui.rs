@@ -8,6 +8,7 @@ use egui::{
 };
 
 use crate::command::{Command, Mode};
+use crate::keys;
 use crate::library;
 use crate::pdf::Kind;
 use crate::state::{ImageKey, Presentation};
@@ -207,6 +208,27 @@ pub fn output_view(
     }
 }
 
+/// Caption of the live picture: "Programm" is what the audience sees right now.
+fn program_label(mode: Mode, black: bool, page: Option<usize>) -> String {
+    match (black, page, mode) {
+        (true, _, _) => "Programm · SCHWARZ".into(),
+        (false, None, _) => "Programm".into(),
+        (false, Some(p), Mode::Vollbild) => format!("Programm · Seite {}", p + 1),
+        (false, Some(p), Mode::Uebersicht) => {
+            format!("Programm · Übersicht, aktuell Seite {}", p + 1)
+        }
+    }
+}
+
+/// Caption of the next page: "Vorschau" is what comes next and the audience does not see yet.
+fn preview_label(next: usize, pages: usize) -> String {
+    if next < pages {
+        format!("Vorschau · Seite {}", next + 1)
+    } else {
+        "Vorschau · Ende, keine weitere Seite".into()
+    }
+}
+
 /// Persistent widget state of the control window.
 #[derive(Default)]
 pub struct ControlUi {
@@ -373,9 +395,17 @@ pub fn control(
                     cmds.push(Command::ClearError);
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak("Pfeiltasten Seite · O Modus · B Schwarz · F5/Esc Ausgabe · [ ] Datei");
-            });
+        });
+        // Every key that does something, read from the table the key handler uses.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            for (i, binding) in keys::BINDINGS.iter().enumerate() {
+                if i > 0 {
+                    ui.weak("·");
+                }
+                ui.label(binding.key_names());
+                ui.weak(binding.action);
+            }
         });
     });
 
@@ -433,11 +463,8 @@ pub fn control(
 
         // Live preview of the output.
         let main = Rect::from_min_size(top.min, preview_size + vec2(0.0, label_h));
-        let mode = if pres.black {
-            "SCHWARZ".to_string()
-        } else {
-            format!("Ausgabe · {}", pres.mode.label())
-        };
+        let page = pres.doc.as_ref().map(|_| pres.page);
+        let mode = program_label(pres.mode, pres.black, page);
         if pres.black {
             badge(ui, main.left_top(), &mode, font.clone(), RED);
         } else {
@@ -462,11 +489,7 @@ pub fn control(
         let side = Rect::from_min_max(pos2(main.max.x + 16.0, top.min.y), top.max);
         if pres.doc.is_some() {
             let next = pres.page + 1;
-            let txt = if next < pres.page_count() {
-                format!("Nächste: Seite {}", next + 1)
-            } else {
-                "Ende".into()
-            };
+            let txt = preview_label(next, pres.page_count());
             ui.painter()
                 .text(side.left_top(), Align2::LEFT_TOP, txt, font, text_col);
             if next < pres.page_count() {
@@ -553,6 +576,25 @@ fn thumbnails(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captions_say_programm_and_vorschau_and_the_mode_is_called_einzelseite() {
+        assert_eq!(Mode::Vollbild.label(), "Einzelseite");
+        assert_eq!(Mode::Uebersicht.label(), "Übersicht");
+        // The value sent to Companion does not change with the wording.
+        assert_eq!(Mode::Vollbild.osc_name(), "fullscreen");
+
+        let single = program_label(Mode::Vollbild, false, Some(2));
+        assert_eq!(single, "Programm · Seite 3");
+        let grid = program_label(Mode::Uebersicht, false, Some(2));
+        assert_eq!(grid, "Programm · Übersicht, aktuell Seite 3");
+        assert_eq!(program_label(Mode::Vollbild, false, None), "Programm");
+        let black = program_label(Mode::Vollbild, true, Some(2));
+        assert_eq!(black, "Programm · SCHWARZ");
+
+        assert_eq!(preview_label(3, 5), "Vorschau · Seite 4");
+        assert_eq!(preview_label(5, 5), "Vorschau · Ende, keine weitere Seite");
+    }
 
     #[test]
     fn current_page_is_green_next_page_orange_and_no_other_page_is_marked() {

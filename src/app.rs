@@ -11,12 +11,12 @@ use egui_wgpu::winit::Painter;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
-use winit::keyboard::{Key, NamedKey};
 use winit::monitor::MonitorHandle;
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
 
 use crate::command::{Command, Mode, UserEvent};
 use crate::hotkeys::GlobalKeys;
+use crate::keys;
 use crate::library::is_pdf;
 use crate::osc::Feedback;
 use crate::state::Presentation;
@@ -499,35 +499,6 @@ impl App {
         }
     }
 
-    fn key_command(key: &Key) -> Option<Command> {
-        Some(match key {
-            Key::Named(
-                NamedKey::ArrowRight
-                | NamedKey::ArrowDown
-                | NamedKey::PageDown
-                | NamedKey::Space
-                | NamedKey::Enter,
-            ) => Command::NextPage,
-            Key::Named(
-                NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::PageUp | NamedKey::Backspace,
-            ) => Command::PrevPage,
-            Key::Named(NamedKey::Home) => Command::FirstPage,
-            Key::Named(NamedKey::End) => Command::LastPage,
-            Key::Named(NamedKey::F5) => Command::SetOutput(true),
-            Key::Named(NamedKey::Escape) => Command::SetOutput(false),
-            Key::Character(c) => match c.as_str() {
-                "o" | "O" | "u" | "U" => Command::ToggleMode,
-                // Presenter remotes send "b" or "." for black screen.
-                "b" | "B" | "." => Command::ToggleBlack,
-                "f" | "F" => Command::ToggleOutput,
-                "]" => Command::NextFile,
-                "[" => Command::PrevFile,
-                _ => return None,
-            },
-            _ => return None,
-        })
-    }
-
     fn redraw_control(&mut self) {
         let monitors: Vec<String> = self
             .control
@@ -700,7 +671,7 @@ impl ApplicationHandler<UserEvent> for App {
                 ..
             } => {
                 if !win.gfx.ctx.egui_wants_keyboard_input()
-                    && let Some(cmd) = Self::key_command(&logical_key)
+                    && let Some(cmd) = keys::command(&logical_key)
                 {
                     self.pending.push(cmd);
                 }
@@ -736,6 +707,8 @@ impl ApplicationHandler<UserEvent> for App {
 
 #[cfg(test)]
 mod tests {
+    use winit::keyboard::{Key, NamedKey};
+
     use super::*;
 
     #[test]
@@ -771,7 +744,7 @@ mod tests {
             (NamedKey::Backspace, false),
         ];
         for (key, forward) in page_keys {
-            let cmd = App::key_command(&Key::Named(key));
+            let cmd = keys::command(&Key::Named(key));
             if forward {
                 assert!(matches!(cmd, Some(Command::NextPage)), "{key:?}");
             } else {

@@ -45,7 +45,9 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Vollbild => "Vollbild",
+            // "Vollbild" is reserved for a window that fills its monitor; the OSC value stays
+            // "fullscreen".
+            Mode::Vollbild => "Einzelseite",
             Mode::Uebersicht => "Übersicht",
         }
     }

@@ -4,6 +4,7 @@
 mod app;
 mod command;
 mod hotkeys;
+mod keys;
 mod library;
 mod logfile;
 mod osc;
