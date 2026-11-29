@@ -7,6 +7,14 @@
 - Die Umgebungsvariablen heißen `BLATTWERK_…`; die alten `SIMPLEPDF_…` funktionieren weiter.
 - **Linux:** Blattwerk läuft unter Linux, als Flatpak (`blattwerk-<version>-linux-x86_64.flatpak`) und als portables Archiv (`blattwerk-<version>-linux-x86_64.tar.gz`). „Clicker global“ gibt es dort nicht; Dateien per Drag & Drop öffnen geht unter Wayland nicht. Protokoll unter `~/.local/state/blattwerk/blattwerk.log`.
 - Pdfium ist auf eine feste Version festgelegt (chromium/8179), damit jeder Build dieselbe Bibliothek mitbringt.
+- **Signalfarben wie in Stellwerk und Bildwerk:** Die aktuelle Seite ist grün gerahmt, die nächste orange, „SCHWARZ“ samt Rahmen und Knopf rot, und solange die Ausgabe läuft, steht neben dem Knopf grün „Ausgabe läuft · <Monitor>“. Vorher war Orange zugleich aktuelle Seite und Schwarz, und die laufende Ausgabe hatte keine Farbe.
+- **Begriffe wie in der Familie:** Der Modus „Vollbild“ heißt „Einzelseite“ (Vollbild meint nur noch ein Fenster, das den Monitor füllt), über dem Livebild steht „Programm · Seite N“, über der nächsten Seite „Vorschau · Seite N“. Die OSC-Werte `fullscreen`/`overview` bleiben.
+- **Vollständiger Tastenhinweis:** Die Statuszeile nennt jetzt alle Tasten, auch U, F, `.`, Pos1/Ende, Leertaste, Enter und Rücktaste, und was Esc tut (Ausgabe beenden). Hinweis und Tastenauswertung lesen dieselbe Tabelle.
+- **Fenstertitel „<Ordner> – Blattwerk“:** Der Titel des Steuerfensters nennt den geöffneten Ordner und folgt einem Ordnerwechsel. Die Versionsnummer steht nicht mehr im Titel; `blattwerk --version` und das Protokoll nennen sie.
+- **Hinweis bei nur einem Monitor:** Neben dem Ausgabe-Knopf steht dann gelb „Nur ein Monitor – die Ausgabe verdeckt die Steuerung. Esc beendet die Ausgabe.“
+- **Fernsteuerung in der Statuszeile:** Unten rechts steht mit grünem Punkt „Fernsteuerung: OSC 9000 bereit“, mit dem Port, der wirklich geöffnet ist, dahinter gegebenenfalls „Rückmeldung an <Adresse>“. Ist der Port belegt, steht dort rot „Fernsteuerung: Port 9000 belegt“ mit dem nächsten Schritt. Vorher stand oben rechts „OSC: udp 0.0.0.0:9000“ bzw. „OSC: aus“.
+- **Immer dunkel:** Das Steuerfenster ist ab Werk dunkel, auch wenn das System auf Hell steht. Vorher folgte es dem Systemthema.
+- **Fehlermeldungen auf Deutsch mit dem nächsten Schritt:** z. B. „Pdfium fehlt – PDFs lassen sich nicht öffnen. Die Datei … neben die Programmdatei legen oder Blattwerk neu installieren“ oder „… lässt sich nicht öffnen: sie ist mit einem Kennwort geschützt“. Eine Meldung verschwindet mit der nächsten Aktion an Datei, Ordner oder Ausgabe oder per ✕; vorher blieb sie neben dem neuen Zustand stehen. Was den ganzen Lauf betrifft (Pdfium fehlt, Rückmeldung nicht möglich), bleibt stehen; vorher verschwand es beim ersten Öffnen einer Datei.
 
 ## 0.1.5 – 2026-10-26
 

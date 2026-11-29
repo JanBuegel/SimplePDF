@@ -1,5 +1,6 @@
 //! OSC remote control (e.g. Bitfocus Companion "Generic OSC") and optional status feedback.
 
+use std::io::ErrorKind;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::PathBuf;
 use std::thread;
@@ -8,12 +9,78 @@ use rosc::{OscMessage, OscPacket, OscType};
 
 use crate::command::{Command, Mode};
 
-/// Listens for OSC on `bind` and forwards parsed commands to `send`.
-pub fn spawn_listener(
+/// State of the remote control as the status line of the control window shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Remote {
+    /// Listening. The port is the one the socket is bound to, not the one asked for.
+    Ready { port: u16 },
+    /// Not listening; the text says why and what to do about it.
+    Failed(String),
+}
+
+impl Remote {
+    /// Starts the OSC listener on `host:port` and reports how that went.
+    pub fn start(host: &str, port: u16, send: impl Fn(Command) + Send + 'static) -> Self {
+        let Ok(addr) = format!("{host}:{port}").parse::<SocketAddr>() else {
+            log::error!("OSC: invalid bind address {host:?}");
+            return Self::Failed(format!(
+                "Fernsteuerung aus: „{host}“ ist keine gültige Adresse. --osc-bind prüfen."
+            ));
+        };
+        match spawn_listener(addr, send) {
+            Ok(bound) => {
+                log::info!("OSC: listening on udp {bound}");
+                Self::Ready { port: bound.port() }
+            }
+            Err(e) => {
+                log::error!("OSC {addr}: {e}");
+                Self::failed(host, port, e.kind())
+            }
+        }
+    }
+
+    fn failed(host: &str, port: u16, kind: ErrorKind) -> Self {
+        Self::Failed(match kind {
+            ErrorKind::AddrInUse => format!(
+                "Fernsteuerung: Port {port} belegt. Das andere Programm beenden (läuft Blattwerk \
+                 schon?) oder mit --osc-port einen freien Port wählen."
+            ),
+            ErrorKind::AddrNotAvailable => format!(
+                "Fernsteuerung aus: Die Adresse {host} gibt es auf diesem Rechner nicht. \
+                 --osc-bind prüfen."
+            ),
+            ErrorKind::PermissionDenied => format!(
+                "Fernsteuerung aus: Port {port} ist nicht erlaubt. Mit --osc-port einen Port ab \
+                 1024 wählen."
+            ),
+            _ => format!(
+                "Fernsteuerung aus: OSC {port} ließ sich nicht starten. Einzelheiten stehen im \
+                 Protokoll."
+            ),
+        })
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready { .. })
+    }
+
+    /// The words for the status line.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Ready { port } => format!("Fernsteuerung: OSC {port} bereit"),
+            Self::Failed(text) => text.clone(),
+        }
+    }
+}
+
+/// Listens for OSC on `bind` and forwards parsed commands to `send`. Returns the address the
+/// socket is bound to.
+fn spawn_listener(
     bind: SocketAddr,
     send: impl Fn(Command) + Send + 'static,
-) -> anyhow::Result<()> {
+) -> std::io::Result<SocketAddr> {
     let socket = UdpSocket::bind(bind)?;
+    let bound = socket.local_addr()?;
     thread::Builder::new().name("osc".into()).spawn(move || {
         let mut buf = [0u8; rosc::decoder::MTU];
         loop {
@@ -26,7 +93,7 @@ pub fn spawn_listener(
             }
         }
     })?;
-    Ok(())
+    Ok(bound)
 }
 
 fn handle_packet(packet: OscPacket, send: &impl Fn(Command)) {
@@ -183,6 +250,11 @@ impl Feedback {
         })
     }
 
+    /// Where the status goes.
+    pub fn target(&self) -> SocketAddr {
+        self.target
+    }
+
     /// Sends only the values that changed since the last call.
     pub fn send(&mut self, s: &Status) {
         let int = |v: usize| OscType::Int(v as i32);
@@ -224,6 +296,47 @@ mod tests {
             addr: addr.into(),
             args,
         })
+    }
+
+    #[test]
+    fn status_line_names_the_port_that_is_really_bound() {
+        // Port 0 lets the system choose; the status must name the chosen port, not 0.
+        let first = Remote::start("127.0.0.1", 0, |_| {});
+        let Remote::Ready { port } = first else {
+            panic!("binding a free port failed: {first:?}");
+        };
+        assert_ne!(port, 0);
+        assert!(first.is_ready());
+        assert_eq!(first.text(), format!("Fernsteuerung: OSC {port} bereit"));
+
+        // The same port a second time is taken, and the status says so.
+        let second = Remote::start("127.0.0.1", port, |_| {});
+        assert!(!second.is_ready());
+        let text = second.text();
+        assert!(
+            text.starts_with(&format!("Fernsteuerung: Port {port} belegt.")),
+            "{text}"
+        );
+        assert!(text.contains("--osc-port"), "{text}");
+    }
+
+    #[test]
+    fn failed_remote_control_says_why_and_what_to_do() {
+        let bad = Remote::start("nicht-da", 9000, |_| {});
+        assert_eq!(
+            bad.text(),
+            "Fernsteuerung aus: „nicht-da“ ist keine gültige Adresse. --osc-bind prüfen."
+        );
+        let foreign = Remote::failed("10.9.8.7", 9000, ErrorKind::AddrNotAvailable).text();
+        assert!(foreign.contains("10.9.8.7") && foreign.contains("--osc-bind"));
+        let low = Remote::failed("0.0.0.0", 80, ErrorKind::PermissionDenied).text();
+        assert!(low.contains("Port 80") && low.contains("--osc-port"));
+        let other = Remote::failed("0.0.0.0", 9000, ErrorKind::Other).text();
+        assert!(other.starts_with("Fernsteuerung aus: OSC 9000") && other.contains("Protokoll"));
+        assert_eq!(
+            Remote::Ready { port: 9000 }.text(),
+            "Fernsteuerung: OSC 9000 bereit"
+        );
     }
 
     #[test]

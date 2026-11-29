@@ -8,13 +8,71 @@ use egui::{
 };
 
 use crate::command::{Command, Mode};
+use crate::keys;
 use crate::library;
+use crate::osc::Remote;
 use crate::pdf::Kind;
 use crate::state::{ImageKey, Presentation};
 
 pub type Textures = HashMap<ImageKey, TextureHandle>;
 
-const ACCENT: Color32 = Color32::from_rgb(255, 170, 0);
+// Signal colours, the same in Stellwerk, Bildwerk and Blattwerk. They mark state and nothing
+// else; the brand accent (red in the catalog) only ever colours name and icon.
+/// On air: the current page, the output is running.
+const GREEN: Color32 = Color32::from_rgb(0x28, 0x96, 0x46);
+/// Up next: the page that follows.
+const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x8C, 0x1E);
+/// Serious and visible to the audience: the output shows black.
+const RED: Color32 = Color32::from_rgb(0xC8, 0x28, 0x28);
+
+/// Attention: something is missing or about to get in the way.
+const YELLOW: Color32 = Color32::from_rgb(0xF5, 0xC2, 0x11);
+
+/// Warning beside the output button when the output has no display of its own. With no
+/// monitor reported at all, nothing is known and nothing is claimed.
+fn single_monitor_hint(monitors: usize) -> Option<&'static str> {
+    (monitors == 1)
+        .then_some("Nur ein Monitor – die Ausgabe verdeckt die Steuerung. Esc beendet die Ausgabe.")
+}
+
+/// What a page is to the audience right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Signal {
+    /// The page on the output.
+    Current,
+    /// The page a "next" brings up.
+    Next,
+}
+
+impl Signal {
+    fn of(page: usize, current: usize) -> Option<Self> {
+        if page == current {
+            Some(Self::Current)
+        } else if page == current + 1 {
+            Some(Self::Next)
+        } else {
+            None
+        }
+    }
+
+    fn color(self) -> Color32 {
+        match self {
+            Self::Current => GREEN,
+            Self::Next => ORANGE,
+        }
+    }
+}
+
+/// White text on a box in a signal colour, for a state that must not be overlooked.
+fn badge(ui: &Ui, pos: egui::Pos2, text: &str, font: FontId, fill: Color32) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::WHITE);
+    let rect = Rect::from_min_size(pos, galley.size() + vec2(8.0, 2.0));
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter()
+        .galley(rect.min + vec2(4.0, 1.0), galley, Color32::WHITE);
+}
 
 /// Uploads new page images into this window's egui context and frees stale ones.
 pub fn sync_textures(ctx: &egui::Context, pres: &Presentation, textures: &mut Textures) {
@@ -144,7 +202,7 @@ pub fn output_view(
                     ui.painter().rect_stroke(
                         drawn.expand(w * 0.5),
                         0.0,
-                        Stroke::new(w, ACCENT),
+                        Stroke::new(w, GREEN),
                         StrokeKind::Outside,
                     );
                 }
@@ -161,6 +219,27 @@ pub fn output_view(
     }
 }
 
+/// Caption of the live picture: "Programm" is what the audience sees right now.
+fn program_label(mode: Mode, black: bool, page: Option<usize>) -> String {
+    match (black, page, mode) {
+        (true, _, _) => "Programm · SCHWARZ".into(),
+        (false, None, _) => "Programm".into(),
+        (false, Some(p), Mode::Vollbild) => format!("Programm · Seite {}", p + 1),
+        (false, Some(p), Mode::Uebersicht) => {
+            format!("Programm · Übersicht, aktuell Seite {}", p + 1)
+        }
+    }
+}
+
+/// Caption of the next page: "Vorschau" is what comes next and the audience does not see yet.
+fn preview_label(next: usize, pages: usize) -> String {
+    if next < pages {
+        format!("Vorschau · Seite {}", next + 1)
+    } else {
+        "Vorschau · Ende, keine weitere Seite".into()
+    }
+}
+
 /// Persistent widget state of the control window.
 #[derive(Default)]
 pub struct ControlUi {
@@ -172,7 +251,9 @@ pub struct ControlUi {
 pub struct ControlInfo<'a> {
     pub monitors: &'a [String],
     pub output_on: Option<&'a str>,
-    pub osc: &'a str,
+    pub remote: &'a Remote,
+    /// Where status feedback is sent, if anywhere.
+    pub feedback_to: Option<std::net::SocketAddr>,
     /// System-wide clicker keys: (active, registered key count); `None` if unsupported.
     pub clicker: Option<(bool, usize)>,
     /// Width / height of the output display, for the preview box.
@@ -197,7 +278,12 @@ pub fn control(
                 }
             }
             ui.separator();
-            let black = egui::Button::new("Schwarz (B)").selected(pres.black);
+            let black = if pres.black {
+                let text = egui::RichText::new("Schwarz (B)").color(Color32::WHITE);
+                egui::Button::new(text).fill(RED)
+            } else {
+                egui::Button::new("Schwarz (B)")
+            };
             if ui.add(black).clicked() {
                 cmds.push(Command::ToggleBlack);
             }
@@ -231,7 +317,14 @@ pub fn control(
                 cmds.push(Command::ToggleOutput);
             }
             if let Some(m) = info.output_on {
-                ui.weak(format!("aktiv auf {m}"));
+                ui.label(
+                    egui::RichText::new(format!(" Ausgabe läuft · {m} "))
+                        .color(Color32::WHITE)
+                        .background_color(GREEN),
+                );
+            }
+            if let Some(hint) = single_monitor_hint(info.monitors.len()) {
+                ui.colored_label(YELLOW, hint);
             }
             if let Some((active, registered)) = info.clicker {
                 ui.separator();
@@ -252,9 +345,6 @@ pub fn control(
                     );
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(info.osc)
-            });
         });
         ui.horizontal(|ui| {
             ui.add_enabled_ui(pres.current_path().is_some(), |ui| {
@@ -305,12 +395,45 @@ pub fn control(
             if let Some(p) = pres.current_path() {
                 ui.label(library::file_name(p));
             }
+            for problem in &pres.problems {
+                ui.colored_label(Color32::LIGHT_RED, problem);
+            }
             if let Some(e) = &pres.error {
                 ui.colored_label(Color32::LIGHT_RED, e);
+                if ui
+                    .small_button("✕")
+                    .on_hover_text("Meldung schließen")
+                    .clicked()
+                {
+                    cmds.push(Command::ClearError);
+                }
             }
+            // Services on the right, as a dot and words. Right-to-left: last added is leftmost.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak("Pfeiltasten Seite · O Modus · B Schwarz · F5/Esc Ausgabe · [ ] Datei");
+                if let Some(target) = info.feedback_to {
+                    ui.weak(format!("· Rückmeldung an {target}"));
+                }
+                let ready = info.remote.is_ready();
+                if ready {
+                    ui.label(info.remote.text());
+                } else {
+                    ui.colored_label(Color32::LIGHT_RED, info.remote.text());
+                }
+                let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), 4.0, if ready { GREEN } else { RED });
             });
+        });
+        // Every key that does something, read from the table the key handler uses.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            for (i, binding) in keys::BINDINGS.iter().enumerate() {
+                if i > 0 {
+                    ui.weak("·");
+                }
+                ui.label(binding.key_names());
+                ui.weak(binding.action);
+            }
         });
     });
 
@@ -368,36 +491,33 @@ pub fn control(
 
         // Live preview of the output.
         let main = Rect::from_min_size(top.min, preview_size + vec2(0.0, label_h));
-        let mode = if pres.black {
-            "SCHWARZ".to_string()
+        let page = pres.doc.as_ref().map(|_| pres.page);
+        let mode = program_label(pres.mode, pres.black, page);
+        if pres.black {
+            badge(ui, main.left_top(), &mode, font.clone(), RED);
         } else {
-            format!("Ausgabe · {}", pres.mode.label())
-        };
-        ui.painter().text(
-            main.left_top(),
-            Align2::LEFT_TOP,
-            mode,
-            font.clone(),
-            if pres.black { ACCENT } else { text_col },
-        );
+            ui.painter().text(
+                main.left_top(),
+                Align2::LEFT_TOP,
+                mode,
+                font.clone(),
+                text_col,
+            );
+        }
         let preview = Rect::from_min_max(main.min + vec2(0.0, label_h), main.max);
         if let Some(p) = output_view(ui, preview, pres, tex, true) {
             cmds.push(Command::GotoPage(p));
         }
         if pres.black {
             ui.painter()
-                .rect_stroke(preview, 0.0, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
+                .rect_stroke(preview, 0.0, Stroke::new(2.0, RED), StrokeKind::Inside);
         }
 
         // Next page.
         let side = Rect::from_min_max(pos2(main.max.x + 16.0, top.min.y), top.max);
         if pres.doc.is_some() {
             let next = pres.page + 1;
-            let txt = if next < pres.page_count() {
-                format!("Nächste: Seite {}", next + 1)
-            } else {
-                "Ende".into()
-            };
+            let txt = preview_label(next, pres.page_count());
             ui.painter()
                 .text(side.left_top(), Align2::LEFT_TOP, txt, font, text_col);
             if next < pres.page_count() {
@@ -405,7 +525,9 @@ pub fn control(
                     side.min + vec2(0.0, label_h),
                     vec2(side.width(), preview_size.y * 0.6),
                 );
-                draw_page(ui, fit(r, info.output_aspect), pres, tex, next, true);
+                let drawn = draw_page(ui, fit(r, info.output_aspect), pres, tex, next, true);
+                ui.painter()
+                    .rect_stroke(drawn, 0.0, Stroke::new(2.0, ORANGE), StrokeKind::Outside);
             }
         }
 
@@ -445,11 +567,16 @@ fn thumbnails(
             let (rect, resp) = ui.allocate_exact_size(thumb, Sense::click());
             let img = Rect::from_min_max(rect.min, rect.max - vec2(0.0, 18.0));
             let drawn = draw_page(ui, img, pres, tex, page, false);
-            let current = page == pres.page;
-            if current {
-                ui.painter()
-                    .rect_stroke(drawn, 0.0, Stroke::new(3.0, ACCENT), StrokeKind::Outside);
-                if scroll {
+            let signal = Signal::of(page, pres.page);
+            if let Some(signal) = signal {
+                let width = if signal == Signal::Current { 3.0 } else { 2.0 };
+                ui.painter().rect_stroke(
+                    drawn,
+                    0.0,
+                    Stroke::new(width, signal.color()),
+                    StrokeKind::Outside,
+                );
+                if signal == Signal::Current && scroll {
                     resp.scroll_to_me(None);
                 }
             } else if resp.hovered() {
@@ -465,15 +592,57 @@ fn thumbnails(
                 Align2::CENTER_BOTTOM,
                 (page + 1).to_string(),
                 FontId::proportional(13.0),
-                if current {
-                    ACCENT
-                } else {
-                    ui.visuals().text_color()
-                },
+                signal.map_or(ui.visuals().text_color(), Signal::color),
             );
             if resp.clicked() {
                 cmds.push(Command::GotoPage(page));
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_monitor_hint_appears_only_with_exactly_one_monitor() {
+        let hint = single_monitor_hint(1).expect("one monitor: the output covers the controls");
+        assert!(hint.starts_with("Nur ein Monitor – die Ausgabe verdeckt die Steuerung."));
+        assert!(hint.contains("Esc"));
+        assert_eq!(single_monitor_hint(2), None);
+        assert_eq!(single_monitor_hint(3), None);
+        assert_eq!(single_monitor_hint(0), None);
+    }
+
+    #[test]
+    fn captions_say_programm_and_vorschau_and_the_mode_is_called_einzelseite() {
+        assert_eq!(Mode::Vollbild.label(), "Einzelseite");
+        assert_eq!(Mode::Uebersicht.label(), "Übersicht");
+        // The value sent to Companion does not change with the wording.
+        assert_eq!(Mode::Vollbild.osc_name(), "fullscreen");
+
+        let single = program_label(Mode::Vollbild, false, Some(2));
+        assert_eq!(single, "Programm · Seite 3");
+        let grid = program_label(Mode::Uebersicht, false, Some(2));
+        assert_eq!(grid, "Programm · Übersicht, aktuell Seite 3");
+        assert_eq!(program_label(Mode::Vollbild, false, None), "Programm");
+        let black = program_label(Mode::Vollbild, true, Some(2));
+        assert_eq!(black, "Programm · SCHWARZ");
+
+        assert_eq!(preview_label(3, 5), "Vorschau · Seite 4");
+        assert_eq!(preview_label(5, 5), "Vorschau · Ende, keine weitere Seite");
+    }
+
+    #[test]
+    fn current_page_is_green_next_page_orange_and_no_other_page_is_marked() {
+        assert_eq!(Signal::of(4, 4), Some(Signal::Current));
+        assert_eq!(Signal::of(5, 4), Some(Signal::Next));
+        assert_eq!(Signal::of(3, 4), None);
+        assert_eq!(Signal::of(6, 4), None);
+        assert_eq!(Signal::Current.color(), GREEN);
+        assert_eq!(Signal::Next.color(), ORANGE);
+        // Black-out is the only red state; it shares its colour with neither page marker.
+        assert!(RED != GREEN && RED != ORANGE);
+    }
 }

@@ -7,13 +7,13 @@
 [![Latest release](https://img.shields.io/github/v/release/JanBuegel/SimplePDF?label=download)](https://github.com/JanBuegel/SimplePDF/releases/latest)
 
 - **Two windows:** a control window on your screen, a fullscreen output on the external display.
-- **Two output modes:** *Vollbild* (current page) and *Übersicht* (all pages, click one to jump there), plus a black screen.
+- **Two output modes:** *Einzelseite* (current page) and *Übersicht* (all pages, click one to jump there), plus a black screen.
 - **Folder-based:** point it at a folder of PDFs and switch talks with one click, one key or one OSC message.
 - **Remote control:** a complete OSC interface with status feedback, so buttons can light up for the current file, mode and black screen.
 - **Clicker-proof:** on Windows, page keys keep working even when another program has focus.
 - **Per-file image adjustment:** crop margins or stretch to the output, e.g. for widescreen slides exported onto A4 paper.
 
-The UI labels are German (*Vollbild*, *Übersicht*, *Schwarz* …); this README explains them.
+The UI labels are German (*Einzelseite*, *Übersicht*, *Schwarz* …); this README explains them.
 
 ## Install (Windows)
 
@@ -59,17 +59,19 @@ Name files `01_…`, `02_…` to fix their order: the list is sorted by name, an
 
 **Control window** (your screen):
 - file list of the current folder
-- live preview of what the output shows
-- the next page
+- **Programm:** live picture of what the output shows
+- **Vorschau:** the next page
 - grid of all pages; click one to jump to it
 - toolbar: output on/off, mode, black screen, output monitor, *Clicker global*, image adjustment
 
 **Output window** (fullscreen, external display):
-- **Vollbild:** the current page fills the screen.
-- **Übersicht:** all pages in a grid with the current one highlighted. Clicking a page jumps to it and switches to Vollbild.
+- **Einzelseite:** the current page fills the screen.
+- **Übersicht:** all pages in a grid with the current one highlighted. Clicking a page jumps to it and switches to Einzelseite.
 - **Schwarz:** blanks the output.
 
-With only one display, the output covers the control window; toggle it with `F`.
+With only one display, the output covers the control window; the toolbar warns about it in yellow. Toggle the output with `F` or end it with `Esc`.
+
+The control window is titled `<folder> – Blattwerk`. The version is shown by `blattwerk --version` and in the log.
 
 ### Image adjustment
 
@@ -87,10 +89,12 @@ Adjustments apply to every page of that PDF and are remembered per file until th
 | → ↓ PageDown Space Enter | next page |
 | ← ↑ PageUp Backspace | previous page |
 | Home / End | first / last page |
-| O | toggle Vollbild / Übersicht |
+| U or O | toggle Einzelseite / Übersicht |
 | B or `.` | black screen |
 | F5 / Esc / F | output on / off / toggle |
 | `]` / `[` | next / previous file |
+
+The footer of the control window lists these keys; the list and the key handling come from the same table (`src/keys.rs`). `Esc` only ends the output; it does not quit and does not switch to black.
 
 Page keys never switch files: at the last page, "next" does nothing. Presenter clickers send these keys, including `B`/`.` for their black-screen button.
 
@@ -99,6 +103,8 @@ Page keys never switch files: at the last page, "next" does nothing. Presenter c
 ## Network and OSC
 
 Blattwerk listens for [OSC](https://opensoundcontrol.stanford.edu/) messages on **UDP port 9000, on all network interfaces** (`0.0.0.0`). It works on any network: LAN, Wi-Fi, a direct cable or a VPN. To restrict it, use `--osc-bind` with the address of one interface (e.g. `--osc-bind 127.0.0.1` for local control only). To change the port, use `--osc-port`.
+
+The status line at the bottom of the control window shows the state: `Fernsteuerung: OSC 9000 bereit` with the port that is really bound, or in red `Fernsteuerung: Port 9000 belegt` when another program (often a second Blattwerk) already has it.
 
 When controlling from another device, allow inbound UDP on that port in the firewall. Windows asks on first start.
 
@@ -153,7 +159,7 @@ Blattwerk needs no Companion module. The built-in **Generic: OSC** connection is
 scripts/companion-page.py --host <ip-of-the-blattwerk-pc>   # -> blattwerk.companionconfig
 ```
 
-Import it in Companion via *Import / Export → Import*. It contains the connection and a page of buttons: previous/next, first/last, Vollbild/Übersicht, black screen, files 1–7, previous/next file, rescan and output on/off. Buttons light up from the status feedback. For that, start Blattwerk with `--feedback <ip-of-the-companion-pc>:9001`.
+Import it in Companion via *Import / Export → Import*. It contains the connection and a page of buttons: previous/next, first/last, Einzelseite/Übersicht (the button is still labelled "Vollbild"), black screen, files 1–7, previous/next file, rescan and output on/off. Buttons light up from the status feedback. For that, start Blattwerk with `--feedback <ip-of-the-companion-pc>:9001`.
 
 **Manual setup:**
 

@@ -1,5 +1,6 @@
 //! winit application: one control window (internal display) and an optional fullscreen output window.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -11,14 +12,14 @@ use egui_wgpu::winit::Painter;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
-use winit::keyboard::{Key, NamedKey};
 use winit::monitor::MonitorHandle;
 use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
 
 use crate::command::{Command, Mode, UserEvent};
 use crate::hotkeys::GlobalKeys;
+use crate::keys;
 use crate::library::is_pdf;
-use crate::osc::Feedback;
+use crate::osc::{Feedback, Remote};
 use crate::state::Presentation;
 use crate::ui::{self, ControlInfo, ControlUi, Textures};
 
@@ -98,6 +99,26 @@ fn present_mode() -> egui_wgpu::wgpu::PresentMode {
     }
 }
 
+/// Title of the control window: the folder on show, then the program. The version is not part
+/// of it; `--version` and the log have it.
+fn window_title(dir: &Path) -> String {
+    let folder = match dir.file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        // A drive or the root has no name of its own.
+        None => dir.display().to_string(),
+    };
+    format!("{folder} – Blattwerk")
+}
+
+/// The egui context of a window. Always dark: the app runs in dark rooms, next to a projector.
+/// Without this egui follows the system theme (`ThemePreference::System`, fed by winit's
+/// `system_theme()` and theme-change events) and is only dark where the system reports nothing.
+fn new_context() -> egui::Context {
+    let ctx = egui::Context::default();
+    ctx.set_theme(egui::Theme::Dark);
+    ctx
+}
+
 struct Win {
     window: Arc<Window>,
     egui: egui_winit::State,
@@ -132,7 +153,7 @@ impl Win {
         let window = Arc::new(event_loop.create_window(attrs)?);
         let fresh = gfx.is_none();
         let mut gfx = gfx.unwrap_or_else(|| {
-            let ctx = egui::Context::default();
+            let ctx = new_context();
             let frame_dropped = Arc::new(Mutex::new(None));
             let dropped = frame_dropped.clone();
             let mut setup = egui_wgpu::WgpuSetupCreateNew::from_display_handle(
@@ -319,8 +340,10 @@ pub struct App {
     output_aspect: f32,
     control_ui: ControlUi,
     feedback: Option<Feedback>,
-    osc_info: String,
+    remote: Remote,
     pending: Vec<Command>,
+    /// Title the control window currently has.
+    title: String,
     /// System-wide clicker keys (Windows), enabled while the output is shown.
     keys: Option<GlobalKeys>,
     last_stats: Instant,
@@ -331,7 +354,7 @@ impl App {
     pub fn new(
         pres: Presentation,
         feedback: Option<Feedback>,
-        osc_info: String,
+        remote: Remote,
         initial: Vec<Command>,
         keys: Option<GlobalKeys>,
         proxy: EventLoopProxy<UserEvent>,
@@ -345,8 +368,9 @@ impl App {
             output_aspect: 16.0 / 9.0,
             control_ui: ControlUi::default(),
             feedback,
-            osc_info,
+            remote,
             pending: initial,
+            title: String::new(),
             keys,
             last_stats: Instant::now(),
             proxy,
@@ -465,7 +489,11 @@ impl App {
                     Err(e) => {
                         log::error!("output window: {e}");
                         self.pres.output_wanted = false;
-                        self.pres.error = Some(format!("Ausgabefenster: {e}"));
+                        self.pres.error = Some(
+                            "Ausgabefenster ließ sich nicht öffnen. Monitor prüfen und die \
+                             Ausgabe erneut starten; Einzelheiten stehen im Protokoll."
+                                .into(),
+                        );
                     }
                 }
             }
@@ -480,6 +508,13 @@ impl App {
         }
         if self.pres.poll_renderer() || changed {
             self.pres.schedule_renders();
+            let title = window_title(&self.pres.library.dir);
+            if title != self.title {
+                if let Some(c) = &self.control {
+                    c.window.set_title(&title);
+                }
+                self.title = title;
+            }
             self.sync_output(event_loop);
             if let Some(keys) = &mut self.keys {
                 keys.set_enabled(self.output.is_some() && self.pres.global_clicker);
@@ -493,35 +528,6 @@ impl App {
             }
             self.request_redraw();
         }
-    }
-
-    fn key_command(key: &Key) -> Option<Command> {
-        Some(match key {
-            Key::Named(
-                NamedKey::ArrowRight
-                | NamedKey::ArrowDown
-                | NamedKey::PageDown
-                | NamedKey::Space
-                | NamedKey::Enter,
-            ) => Command::NextPage,
-            Key::Named(
-                NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::PageUp | NamedKey::Backspace,
-            ) => Command::PrevPage,
-            Key::Named(NamedKey::Home) => Command::FirstPage,
-            Key::Named(NamedKey::End) => Command::LastPage,
-            Key::Named(NamedKey::F5) => Command::SetOutput(true),
-            Key::Named(NamedKey::Escape) => Command::SetOutput(false),
-            Key::Character(c) => match c.as_str() {
-                "o" | "O" | "u" | "U" => Command::ToggleMode,
-                // Presenter remotes send "b" or "." for black screen.
-                "b" | "B" | "." => Command::ToggleBlack,
-                "f" | "F" => Command::ToggleOutput,
-                "]" => Command::NextFile,
-                "[" => Command::PrevFile,
-                _ => return None,
-            },
-            _ => return None,
-        })
     }
 
     fn redraw_control(&mut self) {
@@ -539,7 +545,8 @@ impl App {
         let info = ControlInfo {
             monitors: &monitors,
             output_on: self.output_on.as_deref(),
-            osc: &self.osc_info,
+            remote: &self.remote,
+            feedback_to: self.feedback.as_ref().map(Feedback::target),
             clicker: self.keys.as_ref().map(|k| (k.is_enabled(), k.registered())),
             output_aspect: self.output_aspect,
         };
@@ -574,11 +581,11 @@ impl ApplicationHandler<UserEvent> for App {
             .fold((1920, 1080), |(w, h), (mw, mh)| (w.max(mw), h.max(mh)));
         self.pres.full_box = (w, h);
 
+        self.title = window_title(&self.pres.library.dir);
         let mut attrs = Window::default_attributes()
-            .with_title(format!(
-                "Blattwerk {} – Steuerung",
-                env!("CARGO_PKG_VERSION")
-            ))
+            .with_title(&self.title)
+            // Dark title bar where the system draws one to the window's theme.
+            .with_theme(Some(winit::window::Theme::Dark))
             .with_inner_size(winit::dpi::LogicalSize::new(1400.0, 900.0));
         if let Some(primary) = event_loop.primary_monitor() {
             attrs = attrs.with_position(primary.position());
@@ -696,7 +703,7 @@ impl ApplicationHandler<UserEvent> for App {
                 ..
             } => {
                 if !win.gfx.ctx.egui_wants_keyboard_input()
-                    && let Some(cmd) = Self::key_command(&logical_key)
+                    && let Some(cmd) = keys::command(&logical_key)
                 {
                     self.pending.push(cmd);
                 }
@@ -732,6 +739,8 @@ impl ApplicationHandler<UserEvent> for App {
 
 #[cfg(test)]
 mod tests {
+    use winit::keyboard::{Key, NamedKey};
+
     use super::*;
 
     #[test]
@@ -755,6 +764,39 @@ mod tests {
     }
 
     #[test]
+    fn windows_are_dark_whatever_the_system_theme_says() {
+        let ctx = new_context();
+        assert_eq!(
+            ctx.options(|o| o.theme_preference),
+            egui::ThemePreference::Dark
+        );
+        let light_system = || egui::RawInput {
+            system_theme: Some(egui::Theme::Light),
+            ..Default::default()
+        };
+        let run = |ctx: &egui::Context| ctx.run_ui(light_system(), |_| {}).textures_delta.clear();
+        // A light system theme arriving with the input does not switch the window to light.
+        run(&ctx);
+        assert_eq!(ctx.theme(), egui::Theme::Dark);
+        assert!(ctx.global_style().visuals.dark_mode);
+        // What it did before: a plain context follows the system.
+        let plain = egui::Context::default();
+        run(&plain);
+        assert_eq!(plain.theme(), egui::Theme::Light);
+    }
+
+    #[test]
+    fn window_title_is_folder_then_program_without_version() {
+        assert_eq!(
+            window_title(Path::new("/home/anna/Vorträge/Messe 2026")),
+            "Messe 2026 – Blattwerk"
+        );
+        assert_eq!(window_title(Path::new("/")), "/ – Blattwerk");
+        let title = window_title(Path::new("/srv/pdf"));
+        assert!(!title.contains(env!("CARGO_PKG_VERSION")) && !title.contains("Steuerung"));
+    }
+
+    #[test]
     fn presenter_keys_change_pages_not_files() {
         let page_keys = [
             (NamedKey::ArrowRight, true),
@@ -767,7 +809,7 @@ mod tests {
             (NamedKey::Backspace, false),
         ];
         for (key, forward) in page_keys {
-            let cmd = App::key_command(&Key::Named(key));
+            let cmd = keys::command(&Key::Named(key));
             if forward {
                 assert!(matches!(cmd, Some(Command::NextPage)), "{key:?}");
             } else {

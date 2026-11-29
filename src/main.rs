@@ -4,6 +4,7 @@
 mod app;
 mod command;
 mod hotkeys;
+mod keys;
 mod library;
 mod logfile;
 mod osc;
@@ -12,7 +13,7 @@ mod state;
 mod ui;
 mod update;
 
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::ToSocketAddrs;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -77,13 +78,14 @@ fn main() -> anyhow::Result<()> {
     let (req_tx, req_rx) = mpsc::channel();
     let (resp_tx, resp_rx) = mpsc::channel();
     let wake = proxy.clone();
-    let mut errors = Vec::new();
+    // Problems that last for the whole run; the footer shows them until the app is closed.
+    let mut problems = Vec::new();
     let requests = match pdf::spawn(req_rx, resp_tx, move || {
         let _ = wake.send_event(UserEvent::PdfReady);
     }) {
         Ok(()) => Some(req_tx),
         Err(e) => {
-            errors.push(e.to_string());
+            problems.push(e.to_string());
             None
         }
     };
@@ -107,22 +109,13 @@ fn main() -> anyhow::Result<()> {
         initial.push(Command::SetOutput(true));
     }
 
-    let osc_addr = format!("{}:{}", args.osc_bind, args.osc_port);
     let osc_proxy = proxy.clone();
-    let mut osc_info = match osc_addr
-        .parse::<SocketAddr>()
-        .map_err(anyhow::Error::from)
-        .and_then(|addr| {
-            osc::spawn_listener(addr, move |cmd| {
-                let _ = osc_proxy.send_event(UserEvent::Command(cmd));
-            })
-        }) {
-        Ok(()) => format!("OSC: udp {osc_addr}"),
-        Err(e) => {
-            errors.push(format!("OSC {osc_addr}: {e}"));
-            "OSC: aus".into()
-        }
-    };
+    let remote = osc::Remote::start(&args.osc_bind, args.osc_port, move |cmd| {
+        let _ = osc_proxy.send_event(UserEvent::Command(cmd));
+    });
+    if !remote.is_ready() {
+        eprintln!("{}", remote.text());
+    }
 
     let feedback = args.feedback.as_deref().and_then(|f| {
         match f
@@ -132,12 +125,13 @@ fn main() -> anyhow::Result<()> {
                 let addr = a.next().ok_or_else(|| anyhow::anyhow!("no address"))?;
                 osc::Feedback::new(addr)
             }) {
-            Ok(fb) => {
-                osc_info.push_str(&format!(" · Feedback an {f}"));
-                Some(fb)
-            }
+            Ok(fb) => Some(fb),
             Err(e) => {
-                errors.push(format!("Feedback {f}: {e}"));
+                log::error!("feedback {f}: {e}");
+                problems.push(format!(
+                    "Rückmeldung an {f} nicht möglich: Adresse nicht erreichbar oder ungültig. \
+                     --feedback HOST:PORT prüfen und neu starten."
+                ));
                 None
             }
         }
@@ -145,19 +139,18 @@ fn main() -> anyhow::Result<()> {
 
     let mut pres = Presentation::new(Library::new(dir), requests, resp_rx);
     pres.output_monitor = args.monitor;
-    if !errors.is_empty() {
-        for e in &errors {
-            eprintln!("{e}");
-        }
-        pres.error = Some(errors.join(" · "));
+    for p in &problems {
+        log::error!("{p}");
+        eprintln!("{p}");
     }
+    pres.problems = problems;
 
     let keys_proxy = proxy.clone();
     let keys = hotkeys::GlobalKeys::spawn(move |cmd| {
         let _ = keys_proxy.send_event(UserEvent::Command(cmd));
     });
 
-    let mut app = app::App::new(pres, feedback, osc_info, initial, keys, proxy);
+    let mut app = app::App::new(pres, feedback, remote, initial, keys, proxy);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

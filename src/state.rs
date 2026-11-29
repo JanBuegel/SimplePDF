@@ -31,8 +31,12 @@ pub struct Presentation {
     /// Monitor name chosen for the output, `None` = automatic.
     pub output_monitor: Option<String>,
     pub global_clicker: bool,
-    /// Shown in the control window footer.
+    /// Message of the last action that failed, shown in the control window footer. Cleared by
+    /// the next action on files, folder or output and by `Command::ClearError`.
     pub error: Option<String>,
+    /// Problems that last for the whole run (Pdfium missing, feedback target invalid). Shown in
+    /// the footer as well, but never cleared: their cause can only be fixed by a restart.
+    pub problems: Vec<String>,
     pub images: HashMap<ImageKey, Arc<ColorImage>>,
 
     /// Size full renders fit into (largest connected monitor).
@@ -64,6 +68,7 @@ impl Presentation {
             output_monitor: None,
             global_clicker: true,
             error: None,
+            problems: Vec::new(),
             images: HashMap::new(),
             full_box: (1920, 1080),
             requested: HashSet::new(),
@@ -125,6 +130,22 @@ impl Presentation {
             self.deferred.push(cmd);
             return;
         }
+        // A message belongs to the action that failed. Turning pages or switching the mode
+        // leaves it alone; the next action on files, folder or output replaces it.
+        if matches!(
+            cmd,
+            Command::NextFile
+                | Command::PrevFile
+                | Command::SelectFile(_)
+                | Command::OpenFile(_)
+                | Command::SetFolder(_)
+                | Command::Rescan
+                | Command::SetOutput(_)
+                | Command::ToggleOutput
+                | Command::ClearError
+        ) {
+            self.error = None;
+        }
         let count = self.page_count();
         let last = count.saturating_sub(1);
         match cmd {
@@ -161,21 +182,35 @@ impl Presentation {
                 self.library.rescan();
                 match self.library.files.get(i) {
                     Some(p) => self.open(p.clone()),
-                    None => self.error = Some(format!("Keine Datei Nr. {} im Ordner", i + 1)),
+                    None => {
+                        self.error = Some(format!(
+                            "Keine Datei Nr. {} im Ordner – er enthält {} PDFs. Nummer prüfen.",
+                            i + 1,
+                            self.library.files.len()
+                        ))
+                    }
                 }
             }
             Command::OpenFile(name) => {
                 self.library.rescan();
                 match self.library.resolve(&name) {
                     Some(p) => self.open(p),
-                    None => self.error = Some(format!("Datei nicht gefunden: {}", name.display())),
+                    None => {
+                        self.error = Some(format!(
+                            "Datei nicht gefunden: {}. Namen prüfen oder eine Datei aus der Liste wählen.",
+                            name.display()
+                        ))
+                    }
                 }
             }
             Command::SetFolder(dir) => {
                 if dir.is_dir() {
                     self.library = Library::new(dir);
                 } else {
-                    self.error = Some(format!("Kein Ordner: {}", dir.display()));
+                    self.error = Some(format!(
+                        "Ordner nicht gefunden: {}. Pfad prüfen.",
+                        dir.display()
+                    ));
                 }
             }
             Command::Rescan => self.library.rescan(),
@@ -183,6 +218,7 @@ impl Presentation {
             Command::ToggleOutput => self.output_wanted = !self.output_wanted,
             Command::SetOutputMonitor(m) => self.output_monitor = m,
             Command::SetGlobalClicker(on) => self.global_clicker = on,
+            Command::ClearError => {}
         }
     }
 
@@ -321,6 +357,57 @@ mod tests {
         p.open("second.pdf".into());
         p.open("first.pdf".into());
         assert_eq!(p.page_layout, PageLayout::default());
+    }
+
+    #[test]
+    fn error_is_cleared_by_the_next_action_but_not_by_paging() {
+        let mut p = presentation(3);
+        p.apply(Command::SelectFile(41));
+        let first = p
+            .error
+            .clone()
+            .expect("selecting a missing file reports an error");
+        assert!(first.contains("Nr. 42"), "{first}");
+
+        // Turning pages and switching the mode keep the message on screen.
+        p.apply(Command::NextPage);
+        p.apply(Command::ToggleMode);
+        p.apply(Command::ToggleBlack);
+        assert_eq!(p.error.as_deref(), Some(first.as_str()));
+
+        // A new state replaces it: folder set, list re-read, output switched, or dismissed.
+        for cmd in [
+            Command::SetFolder(".".into()),
+            Command::Rescan,
+            Command::SetOutput(true),
+            Command::ToggleOutput,
+            Command::ClearError,
+        ] {
+            p.error = Some("alt".into());
+            p.apply(cmd.clone());
+            assert_eq!(p.error, None, "{cmd:?}");
+        }
+
+        // A failing action shows its own message, not the old one.
+        p.error = Some("alt".into());
+        p.apply(Command::SetFolder("/gibt/es/nicht".into()));
+        let msg = p.error.clone().unwrap();
+        assert!(
+            msg.starts_with("Ordner nicht gefunden") && !msg.contains("alt"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn lasting_problems_survive_opening_a_file() {
+        let mut p = presentation(1);
+        let (tx, _rx) = mpsc::channel();
+        p.requests = Some(tx);
+        p.problems.push("Pdfium fehlt".into());
+        p.error = Some("alt".into());
+        p.open("first.pdf".into());
+        assert_eq!(p.error, None);
+        assert_eq!(p.problems, ["Pdfium fehlt"]);
     }
 
     #[test]

@@ -45,7 +45,9 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Vollbild => "Vollbild",
+            // "Vollbild" is reserved for a window that fills its monitor; the OSC value stays
+            // "fullscreen".
+            Mode::Vollbild => "Einzelseite",
             Mode::Uebersicht => "Übersicht",
         }
     }
@@ -79,6 +81,8 @@ pub enum Command {
     /// Presenter keys work system-wide while the output is shown (Windows).
     SetGlobalClicker(bool),
     ToggleOutput,
+    /// Dismisses the message of the last failed action (the ✕ beside it).
+    ClearError,
 }
 
 pub enum UserEvent {
