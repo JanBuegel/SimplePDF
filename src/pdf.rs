@@ -75,15 +75,18 @@ pub fn spawn(
     Ok(())
 }
 
-/// Looks for the Pdfium library next to the executable, in `./pdfium/lib`, `./pdfium/bin`,
-/// the working directory and finally the system search path.
+/// Looks for the Pdfium library next to the executable, in `../lib` relative to it (Flatpak:
+/// `/app/lib`), in `./pdfium/lib`, `./pdfium/bin`, the working directory and finally the system
+/// search path.
 fn bind_pdfium() -> anyhow::Result<Box<dyn PdfiumLibraryBindings>> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(exe_dir) = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
     {
+        let prefix_lib = exe_dir.parent().map(|prefix| prefix.join("lib"));
         dirs.push(exe_dir);
+        dirs.extend(prefix_lib);
     }
     for d in ["pdfium/bin", "pdfium/lib", "."] {
         dirs.push(PathBuf::from(d));

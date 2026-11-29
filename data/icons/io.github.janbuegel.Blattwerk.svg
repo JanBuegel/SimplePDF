@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- A sheet of paper with a folded corner and a leaf: "Blatt" means both. -->
+  <path d="M28 10h52l24 24v80a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" fill="#f4f1ea" stroke="#3b5d3a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M80 10v18a6 6 0 0 0 6 6h18" fill="#dcd6c8" stroke="#3b5d3a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M40 96c0-30 18-48 50-52-2 32-20 52-50 52z" fill="#5f9a4a"/>
+  <path d="M40 96c10-14 22-26 40-40" fill="none" stroke="#2f5a26" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

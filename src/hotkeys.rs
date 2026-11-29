@@ -3,6 +3,10 @@
 //! Windows only: PageUp/PageDown and Left/Right are registered as global hotkeys while enabled
 //! (the app enables them while the output is shown). Registered keys are taken away from all
 //! other programs, which is why B/./Esc stay focus-only.
+//!
+//! Linux: not available. Wayland has no global key grabs for normal windows (only the
+//! GlobalShortcuts portal, where the user binds keys by hand), so `spawn` returns `None`: the
+//! checkbox "Clicker global" is hidden and the clicker works while a Blattwerk window has focus.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

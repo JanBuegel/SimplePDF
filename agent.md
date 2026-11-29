@@ -1,6 +1,6 @@
 # Building the Windows app (agent notes)
 
-Blattwerk ships for Windows, but development happens on Linux. **Primary path: cross-build on Linux** with `scripts/package-windows.sh`; `CI.md` covers the toolchain and the GitHub Actions workflow. A Windows machine is only needed to run and test the app.
+Blattwerk ships for Windows and Linux (Flatpak and a portable tarball); development happens on Linux. Linux packages: `scripts/package-linux.sh` and `packaging/flatpak/build.sh` (see `README.md`). **Primary path: cross-build on Linux** with `scripts/package-windows.sh`; `CI.md` covers the toolchain and the GitHub Actions workflow. A Windows machine is only needed to run and test the app.
 
 Host names below are placeholders. If `agent.local.md` exists (it is not committed), it maps them to real addresses, users and keys.
 
@@ -32,6 +32,7 @@ tar czf - src Cargo.toml Cargo.lock | ssh <build-vm> "tar xzf - -C blattwerk"
 
 - **Bump the version for every installer you hand out.** Velopack doesn't update an installed copy to the same version. Add a German, user-facing entry to `CHANGELOG.md`.
 - Before building, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
+- Platform code: paired `#[cfg(windows)]` / `#[cfg(not(windows))]` functions or a private `cfg(windows)` module behind an unconditional public API (`src/update.rs`, `src/logfile.rs`, `src/hotkeys.rs`), Windows-only crates under `[target."cfg(windows)".dependencies]`. No trait layer. Run clippy for both targets (`--target x86_64-pc-windows-gnu`).
 - Release builds use `windows_subsystem = "windows"`, so they have no console and `eprintln!` goes nowhere. Use `log::` instead. The log goes to `%LOCALAPPDATA%\Blattwerk\blattwerk.log`, appends across runs, includes panics, and rotates at 4 MB.
 - Don't commit host addresses, user names, key paths or event details. They belong in `agent.local.md`.
 - To check whether two builds match, compare hashes, not timestamps. VM clocks can be off around DST switches.

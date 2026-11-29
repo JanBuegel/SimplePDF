@@ -10,6 +10,7 @@ mod osc;
 mod pdf;
 mod state;
 mod ui;
+mod update;
 
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
@@ -55,8 +56,8 @@ struct Args {
 }
 
 fn main() -> anyhow::Result<()> {
-    // Handles install/update/uninstall hooks when started by the Velopack installer.
-    velopack::VelopackApp::build().run();
+    // First, before anything else: the installer starts the exe with hook arguments (Windows).
+    update::hooks();
     let args = Args::parse();
     logfile::init();
     log::info!(

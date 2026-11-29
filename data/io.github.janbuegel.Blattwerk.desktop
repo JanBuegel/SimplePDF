@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Blattwerk
+GenericName=PDF Presenter
+GenericName[de]=PDF-Präsentation
+Comment=Show PDFs fullscreen with a presenter view, remote controlled via OSC
+Comment[de]=PDFs im Vollbild zeigen, mit Referentenansicht und OSC-Fernsteuerung
+Exec=blattwerk %f
+Icon=io.github.janbuegel.Blattwerk
+Terminal=false
+Categories=Office;Viewer;Presentation;
+MimeType=application/pdf;
+Keywords=pdf;presentation;presenter;slides;osc;companion;
+StartupNotify=true

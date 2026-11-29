@@ -1,0 +1,69 @@
+# Flatpak manifest for Blattwerk. Build with packaging/flatpak/build.sh.
+id: io.github.janbuegel.Blattwerk
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: blattwerk
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # wgpu renders with Vulkan or GL
+  - --device=dri
+  # OSC remote control on UDP 9000 and status feedback to Companion
+  - --share=network
+  # Talks are folders of PDFs anywhere in the home directory or on a USB stick. Read only:
+  # Blattwerk never writes next to the PDFs; its log goes to the app's own state folder.
+  - --filesystem=home:ro
+  - --filesystem=/media:ro
+  - --filesystem=/run/media:ro
+  - --filesystem=/mnt:ro
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/blattwerk/cargo
+    CARGO_NET_OFFLINE: 'true'
+
+modules:
+  # Prebuilt Pdfium, same pinned version as scripts/fetch-pdfium.sh. The app finds it in /app/lib
+  # (../lib next to /app/bin/blattwerk).
+  - name: pdfium
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 lib/libpdfium.so -t /app/lib/
+      - install -Dm644 LICENSE -t /app/share/licenses/io.github.janbuegel.Blattwerk/pdfium/
+    sources:
+      - type: archive
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8179/pdfium-linux-x64.tgz
+        sha256: b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b
+        strip-components: 0
+        only-arches:
+          - x86_64
+
+  - name: blattwerk
+    buildsystem: simple
+    build-commands:
+      # build.sh puts the prefetched crates into packaging/flatpak/.build/vendor and the matching
+      # Cargo configuration next to them.
+      - mkdir -p .cargo && cat packaging/flatpak/.build/cargo-config.toml >> .cargo/config.toml
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/blattwerk -t /app/bin/
+      - install -Dm644 data/io.github.janbuegel.Blattwerk.desktop -t /app/share/applications/
+      - install -Dm644 data/io.github.janbuegel.Blattwerk.metainfo.xml -t /app/share/metainfo/
+      - install -Dm644 data/icons/io.github.janbuegel.Blattwerk.svg -t /app/share/icons/hicolor/scalable/apps/
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
+          - dist
+          - pdfium
+          - .flatpak-builder
+          - packaging/flatpak/.repo
+          - packaging/flatpak/.app
+          - packaging/flatpak/*.flatpak

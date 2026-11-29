@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.janbuegel.Blattwerk</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>Blattwerk</name>
+  <summary>Presenter view for PDFs</summary>
+  <summary xml:lang="de">Referentenansicht für PDFs</summary>
+  <description>
+    <p xml:lang="de">
+      Blattwerk zeigt PDFs im Vollbild auf dem Beamer, während der eigene Bildschirm eine Live-Vorschau,
+      die nächste Seite und alle Seiten zeigt. Gesteuert wird per Tastatur, Presenter-Clicker oder über
+      das Netz per OSC, etwa von Bitfocus Companion oder einem Stream Deck.
+    </p>
+    <p>
+      Blattwerk shows PDFs fullscreen on the projector while your own screen shows a live preview,
+      the next page and an overview of all pages. Control it with the keyboard, a presenter clicker
+      or over the network via OSC, for example from Bitfocus Companion or a Stream Deck.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.janbuegel.Blattwerk.desktop</launchable>
+  <provides>
+    <binary>blattwerk</binary>
+  </provides>
+  <url type="homepage">https://github.com/JanBuegel/SimplePDF</url>
+  <developer id="io.github.janbuegel">
+    <name>Jan Bügel</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.5" date="2026-10-26"/>
+    <release version="0.1.3" date="2026-10-26"/>
+    <release version="0.1.2" date="2026-10-25"/>
+    <release version="0.1.1" date="2026-10-25"/>
+    <release version="0.1.0" date="2026-10-25"/>
+  </releases>
+</component>

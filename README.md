@@ -30,6 +30,22 @@ The builds are not code-signed, so Windows SmartScreen may warn on first start: 
 
 On first start, Windows asks whether Blattwerk may use the network. Allow it if you want to control it from another device (see [Network](#network-and-osc)).
 
+## Install (Linux)
+
+Download from the [latest release](https://github.com/JanBuegel/SimplePDF/releases/latest):
+
+| File | Use |
+|---|---|
+| `blattwerk-<version>-linux-x86_64.flatpak` | Flatpak bundle: `flatpak install --user blattwerk-<version>-linux-x86_64.flatpak`, then start *Blattwerk* from the app menu or `flatpak run io.github.janbuegel.Blattwerk ~/Talks`. Needs the Flathub remote for the runtime (`org.freedesktop.Platform` 26.08). It reads PDFs in your home folder and on USB sticks, read-only. |
+| `blattwerk-<version>-linux-x86_64.tar.gz` | Portable: unpack and start `./blattwerk ~/Talks`. Keep `libpdfium.so` next to the binary. |
+
+There are no automatic updates on Linux: install the newer file over the old one.
+
+What differs on Linux:
+- **Clicker global** is Windows only. The clicker turns pages while a Blattwerk window has focus.
+- **Drag & drop** of files does not work under Wayland (a limitation of the windowing library). Pass the folder as argument, use *Open with → Blattwerk* on a PDF, or switch folders over OSC (`/pdf/folder`). The portable build runs under X11 with drag & drop when started as `env -u WAYLAND_DISPLAY ./blattwerk`.
+- Under Wayland, the window manager decides where windows open and whether the output stays on top. The output goes fullscreen on the chosen monitor.
+
 ## Quick start
 
 1. Start Blattwerk and drag a folder of PDFs (or a single PDF) onto the window. Alternatively, start it with the folder as argument: `blattwerk.exe "D:\Talks"`.
@@ -78,7 +94,7 @@ Adjustments apply to every page of that PDF and are remembered per file until th
 
 Page keys never switch files: at the last page, "next" does nothing. Presenter clickers send these keys, including `B`/`.` for their black-screen button.
 
-**Clicker global** (Windows, on by default): while the output is running, PageUp/PageDown and ←/→ turn pages even when another program has focus. While that's active, these keys don't reach other programs. When the output stops, they're released again. If another program has already claimed a key, the toolbar says so.
+**Clicker global** (Windows only, on by default; on Linux the checkbox is hidden): while the output is running, PageUp/PageDown and ←/→ turn pages even when another program has focus. While that's active, these keys don't reach other programs. When the output stops, they're released again. If another program has already claimed a key, the toolbar says so.
 
 ## Network and OSC
 
@@ -170,7 +186,7 @@ blattwerk [PATH] [--osc-port 9000] [--osc-bind 0.0.0.0] [--feedback HOST:PORT]
 
 ## Troubleshooting
 
-**Log file:** `%LocalAppData%\Blattwerk\blattwerk.log` (Linux/macOS: `blattwerk.log` in the temp folder). It records the chosen GPUs, monitors, dropped frames and crashes.
+**Log file:** `%LocalAppData%\Blattwerk\blattwerk.log`. Linux: `~/.local/state/blattwerk/blattwerk.log`, in the Flatpak `~/.var/app/io.github.janbuegel.Blattwerk/.local/state/blattwerk/blattwerk.log`. It records the chosen GPUs, monitors, dropped frames and crashes.
 
 **Port 9000 already in use:** another Blattwerk is still running, or another program uses the port. Close it, or use `--osc-port`.
 
@@ -186,7 +202,7 @@ The old names (`SIMPLEPDF_CONTROL_GPU` …) still work; a `BLATTWERK_` variable 
 
 ## Building
 
-Needs Rust (stable) and the [Pdfium](https://github.com/bblanchon/pdfium-binaries) library. The app looks for Pdfium next to the executable, in `pdfium/bin` or `pdfium/lib`, in the working directory, and on the system path.
+Needs Rust (stable) and the [Pdfium](https://github.com/bblanchon/pdfium-binaries) library. The app looks for Pdfium next to the executable, in `../lib` relative to it, in `pdfium/bin` or `pdfium/lib`, in the working directory, and on the system path. `scripts/fetch-pdfium.sh` downloads a pinned Pdfium version and checks its checksum.
 
 **Run on Linux/macOS:**
 
@@ -194,6 +210,16 @@ Needs Rust (stable) and the [Pdfium](https://github.com/bblanchon/pdfium-binarie
 scripts/fetch-pdfium.sh          # libpdfium -> pdfium/lib
 cargo run --release -- ~/Talks
 ```
+
+**Linux packages:**
+
+```sh
+scripts/fetch-pdfium.sh
+scripts/package-linux.sh         # -> dist/blattwerk-<version>-linux-x86_64.tar.gz
+packaging/flatpak/build.sh       # -> dist/blattwerk-<version>-linux-x86_64.flatpak
+```
+
+The Flatpak build needs `flatpak-builder` or the Flatpak `org.flatpak.Builder`, plus `org.freedesktop.Sdk//26.08` and `org.freedesktop.Sdk.Extension.rust-stable//26.08` from Flathub. `--install` also installs the bundle for the current user.
 
 **Windows installer, cross-built on Linux** (no Windows machine needed):
 

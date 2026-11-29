@@ -1,7 +1,8 @@
 //! Log file for diagnosing problems on presentation PCs, where release builds have no console.
 //!
-//! Windows: `%LOCALAPPDATA%\Blattwerk\blattwerk.log`, elsewhere `blattwerk.log` in the temp
-//! folder. Each start appends to it. Panics are logged too.
+//! Windows: `%LOCALAPPDATA%\Blattwerk\blattwerk.log`. Linux: `$XDG_STATE_HOME/blattwerk/blattwerk.log`
+//! (`~/.local/state/…`, in the Flatpak `~/.var/app/io.github.janbuegel.Blattwerk/.local/state/…`).
+//! Without such a folder it goes to the temp folder. Each start appends to it. Panics are logged too.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -45,10 +46,21 @@ impl Log for FileLog {
     }
 }
 
+const FILE_NAME: &str = "blattwerk.log";
+
+#[cfg(windows)]
 pub fn path() -> PathBuf {
-    match std::env::var_os("LOCALAPPDATA") {
-        Some(dir) if cfg!(windows) => PathBuf::from(dir).join("Blattwerk").join("blattwerk.log"),
-        _ => std::env::temp_dir().join("blattwerk.log"),
+    match dirs::data_local_dir() {
+        Some(dir) => dir.join("Blattwerk").join(FILE_NAME),
+        None => std::env::temp_dir().join(FILE_NAME),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn path() -> PathBuf {
+    match dirs::state_dir().or_else(dirs::data_local_dir) {
+        Some(dir) => dir.join("blattwerk").join(FILE_NAME),
+        None => std::env::temp_dir().join(FILE_NAME),
     }
 }
 
