@@ -14,7 +14,53 @@ use crate::state::{ImageKey, Presentation};
 
 pub type Textures = HashMap<ImageKey, TextureHandle>;
 
-const ACCENT: Color32 = Color32::from_rgb(255, 170, 0);
+// Signal colours, the same in Stellwerk, Bildwerk and Blattwerk. They mark state and nothing
+// else; the brand accent (red in the catalog) only ever colours name and icon.
+/// On air: the current page, the output is running.
+const GREEN: Color32 = Color32::from_rgb(0x28, 0x96, 0x46);
+/// Up next: the page that follows.
+const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x8C, 0x1E);
+/// Serious and visible to the audience: the output shows black.
+const RED: Color32 = Color32::from_rgb(0xC8, 0x28, 0x28);
+
+/// What a page is to the audience right now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Signal {
+    /// The page on the output.
+    Current,
+    /// The page a "next" brings up.
+    Next,
+}
+
+impl Signal {
+    fn of(page: usize, current: usize) -> Option<Self> {
+        if page == current {
+            Some(Self::Current)
+        } else if page == current + 1 {
+            Some(Self::Next)
+        } else {
+            None
+        }
+    }
+
+    fn color(self) -> Color32 {
+        match self {
+            Self::Current => GREEN,
+            Self::Next => ORANGE,
+        }
+    }
+}
+
+/// White text on a box in a signal colour, for a state that must not be overlooked.
+fn badge(ui: &Ui, pos: egui::Pos2, text: &str, font: FontId, fill: Color32) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::WHITE);
+    let rect = Rect::from_min_size(pos, galley.size() + vec2(8.0, 2.0));
+    ui.painter().rect_filled(rect, 0.0, fill);
+    ui.painter()
+        .galley(rect.min + vec2(4.0, 1.0), galley, Color32::WHITE);
+}
 
 /// Uploads new page images into this window's egui context and frees stale ones.
 pub fn sync_textures(ctx: &egui::Context, pres: &Presentation, textures: &mut Textures) {
@@ -144,7 +190,7 @@ pub fn output_view(
                     ui.painter().rect_stroke(
                         drawn.expand(w * 0.5),
                         0.0,
-                        Stroke::new(w, ACCENT),
+                        Stroke::new(w, GREEN),
                         StrokeKind::Outside,
                     );
                 }
@@ -197,7 +243,12 @@ pub fn control(
                 }
             }
             ui.separator();
-            let black = egui::Button::new("Schwarz (B)").selected(pres.black);
+            let black = if pres.black {
+                let text = egui::RichText::new("Schwarz (B)").color(Color32::WHITE);
+                egui::Button::new(text).fill(RED)
+            } else {
+                egui::Button::new("Schwarz (B)")
+            };
             if ui.add(black).clicked() {
                 cmds.push(Command::ToggleBlack);
             }
@@ -231,7 +282,11 @@ pub fn control(
                 cmds.push(Command::ToggleOutput);
             }
             if let Some(m) = info.output_on {
-                ui.weak(format!("aktiv auf {m}"));
+                ui.label(
+                    egui::RichText::new(format!(" Ausgabe läuft · {m} "))
+                        .color(Color32::WHITE)
+                        .background_color(GREEN),
+                );
             }
             if let Some((active, registered)) = info.clicker {
                 ui.separator();
@@ -383,20 +438,24 @@ pub fn control(
         } else {
             format!("Ausgabe · {}", pres.mode.label())
         };
-        ui.painter().text(
-            main.left_top(),
-            Align2::LEFT_TOP,
-            mode,
-            font.clone(),
-            if pres.black { ACCENT } else { text_col },
-        );
+        if pres.black {
+            badge(ui, main.left_top(), &mode, font.clone(), RED);
+        } else {
+            ui.painter().text(
+                main.left_top(),
+                Align2::LEFT_TOP,
+                mode,
+                font.clone(),
+                text_col,
+            );
+        }
         let preview = Rect::from_min_max(main.min + vec2(0.0, label_h), main.max);
         if let Some(p) = output_view(ui, preview, pres, tex, true) {
             cmds.push(Command::GotoPage(p));
         }
         if pres.black {
             ui.painter()
-                .rect_stroke(preview, 0.0, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
+                .rect_stroke(preview, 0.0, Stroke::new(2.0, RED), StrokeKind::Inside);
         }
 
         // Next page.
@@ -415,7 +474,9 @@ pub fn control(
                     side.min + vec2(0.0, label_h),
                     vec2(side.width(), preview_size.y * 0.6),
                 );
-                draw_page(ui, fit(r, info.output_aspect), pres, tex, next, true);
+                let drawn = draw_page(ui, fit(r, info.output_aspect), pres, tex, next, true);
+                ui.painter()
+                    .rect_stroke(drawn, 0.0, Stroke::new(2.0, ORANGE), StrokeKind::Outside);
             }
         }
 
@@ -455,11 +516,16 @@ fn thumbnails(
             let (rect, resp) = ui.allocate_exact_size(thumb, Sense::click());
             let img = Rect::from_min_max(rect.min, rect.max - vec2(0.0, 18.0));
             let drawn = draw_page(ui, img, pres, tex, page, false);
-            let current = page == pres.page;
-            if current {
-                ui.painter()
-                    .rect_stroke(drawn, 0.0, Stroke::new(3.0, ACCENT), StrokeKind::Outside);
-                if scroll {
+            let signal = Signal::of(page, pres.page);
+            if let Some(signal) = signal {
+                let width = if signal == Signal::Current { 3.0 } else { 2.0 };
+                ui.painter().rect_stroke(
+                    drawn,
+                    0.0,
+                    Stroke::new(width, signal.color()),
+                    StrokeKind::Outside,
+                );
+                if signal == Signal::Current && scroll {
                     resp.scroll_to_me(None);
                 }
             } else if resp.hovered() {
@@ -475,15 +541,28 @@ fn thumbnails(
                 Align2::CENTER_BOTTOM,
                 (page + 1).to_string(),
                 FontId::proportional(13.0),
-                if current {
-                    ACCENT
-                } else {
-                    ui.visuals().text_color()
-                },
+                signal.map_or(ui.visuals().text_color(), Signal::color),
             );
             if resp.clicked() {
                 cmds.push(Command::GotoPage(page));
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_page_is_green_next_page_orange_and_no_other_page_is_marked() {
+        assert_eq!(Signal::of(4, 4), Some(Signal::Current));
+        assert_eq!(Signal::of(5, 4), Some(Signal::Next));
+        assert_eq!(Signal::of(3, 4), None);
+        assert_eq!(Signal::of(6, 4), None);
+        assert_eq!(Signal::Current.color(), GREEN);
+        assert_eq!(Signal::Next.color(), ORANGE);
+        // Black-out is the only red state; it shares its colour with neither page marker.
+        assert!(RED != GREEN && RED != ORANGE);
+    }
 }

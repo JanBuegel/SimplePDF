@@ -7,6 +7,7 @@
 - Die Umgebungsvariablen heißen `BLATTWERK_…`; die alten `SIMPLEPDF_…` funktionieren weiter.
 - **Linux:** Blattwerk läuft unter Linux, als Flatpak (`blattwerk-<version>-linux-x86_64.flatpak`) und als portables Archiv (`blattwerk-<version>-linux-x86_64.tar.gz`). „Clicker global“ gibt es dort nicht; Dateien per Drag & Drop öffnen geht unter Wayland nicht. Protokoll unter `~/.local/state/blattwerk/blattwerk.log`.
 - Pdfium ist auf eine feste Version festgelegt (chromium/8179), damit jeder Build dieselbe Bibliothek mitbringt.
+- **Signalfarben wie in Stellwerk und Bildwerk:** Die aktuelle Seite ist grün gerahmt, die nächste orange, „SCHWARZ“ samt Rahmen und Knopf rot, und solange die Ausgabe läuft, steht neben dem Knopf grün „Ausgabe läuft · <Monitor>“. Vorher war Orange zugleich aktuelle Seite und Schwarz, und die laufende Ausgabe hatte keine Farbe.
 - **Fehlermeldungen auf Deutsch mit dem nächsten Schritt:** z. B. „Pdfium fehlt – PDFs lassen sich nicht öffnen. Die Datei … neben die Programmdatei legen oder Blattwerk neu installieren“ oder „… lässt sich nicht öffnen: sie ist mit einem Kennwort geschützt“. Eine Meldung verschwindet mit der nächsten Aktion an Datei, Ordner oder Ausgabe oder per ✕; vorher blieb sie neben dem neuen Zustand stehen. Was den ganzen Lauf betrifft (Pdfium fehlt, Rückmeldung nicht möglich), bleibt stehen; vorher verschwand es beim ersten Öffnen einer Datei.
 
 ## 0.1.5 – 2026-10-26
