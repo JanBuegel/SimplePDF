@@ -1,115 +1,68 @@
-# CI: Windows build
+# CI: build, test and release
 
-The Windows build is a cross-build: it runs on Linux and needs no Windows machine. The same steps work locally (`scripts/package-windows.sh`) and in GitHub Actions. Nothing is code-signed; Velopack's `--signParams` would need `signtool.exe` on Windows, and we don't use it.
+The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). That file is the reference; this page explains what it does and what a release has to look like.
+
+The Windows build is a cross-build: it runs on Linux and needs no Windows machine. CI calls the same scripts as a local build (`scripts/fetch-pdfium.sh --windows`, `scripts/package-windows.sh`). Nothing is code-signed; Velopack's `--signParams` would need `signtool.exe` on Windows, and we don't use it.
+
+## When it runs
+
+| Trigger | Jobs |
+|---|---|
+| Push to `main`, pull request | `check`, `package` |
+| Pushed tag `v*` | `check`, `package`, then `release` |
+
+## Jobs
+
+- **`check`** (Linux host): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. The tests need no Pdfium library.
+- **`package`**: cross-builds `simplepdf.exe` for `x86_64-pc-windows-gnu`, packs it with `vpk` and uploads `dist/releases/` as the workflow artifact `SimplePDF-windows`. It fails if one of the release files below is missing or if the exe is not a GUI executable. On a tag it first compares the tag with the version in `Cargo.toml` and fails before the build if they differ.
+- **`release`** (tags only, needs both other jobs): creates the GitHub release `SimplePDF <version>` for the tag and attaches the files. The notes are the download text plus the section of this version from `CHANGELOG.md`. If the release already exists (re-run, or created by hand), the job only replaces its files and leaves title and notes alone.
+
+Only `release` has write access to the repository (`contents: write`); the other jobs are read-only.
+
+## Releasing
+
+1. Bump `version` in `Cargo.toml` (and `Cargo.lock`), add the entry to `CHANGELOG.md`, merge to `main`.
+2. Tag that commit `v<version>` and push the tag.
+3. The workflow publishes the release. A tag that doesn't match `Cargo.toml` fails in `package` and publishes nothing.
+
+The release is published right away, not as a draft, and becomes "latest".
+
+## Release contract
+
+The Toolcase launcher installs SimplePDF from GitHub releases, and Velopack's `UpdateManager` reads the feed files. Both depend on these names:
+
+| | |
+|---|---|
+| Tag | `v<version>`, same version as `Cargo.toml` |
+| Portable build (Toolcase downloads this) | `SimplePDF-win-Portable.zip` |
+| Installer | `SimplePDF-win-Setup.exe` |
+| Velopack package | `SimplePDF-<version>-full.nupkg` |
+| Velopack feed | `RELEASES`, `releases.win.json`, `assets.win.json` |
+
+The names come from `vpk` and the `--packId SimplePDF` in `scripts/package-windows.sh`. Renaming the pack id breaks the launcher and the updates of installed copies.
+
+**No delta packages.** `vpk` writes a `-delta.nupkg` only if the previous `-full.nupkg` is in `dist/releases/` when it runs. CI starts with an empty directory, so every release is a full package. To get deltas, download the last release first (`vpk download github --repoUrl …`) before `scripts/package-windows.sh`.
 
 ## What the build needs
 
 | Piece | Local (Fedora) | GitHub Actions (ubuntu-latest) |
 |---|---|---|
-| Rust target `x86_64-pc-windows-gnu` | `rustup target add x86_64-pc-windows-gnu` | same |
+| Rust target `x86_64-pc-windows-gnu` | `rustup target add x86_64-pc-windows-gnu` | `dtolnay/rust-toolchain` with `targets` |
 | MinGW cross-linker `x86_64-w64-mingw32-gcc` | `dnf install mingw64-gcc mingw64-winpthreads-static` | `apt-get install gcc-mingw-w64-x86-64` |
-| .NET 8 SDK | `~/.dotnet` via dotnet-install.sh, or `dnf install dotnet-sdk-8.0` | `actions/setup-dotnet@v4` |
-| `vpk` **1.2.161** (must match the `velopack` crate version in `Cargo.toml`) | `dotnet tool install -g vpk --version 1.2.161` | same |
+| .NET 8 SDK | `~/.dotnet` via dotnet-install.sh, or `dnf install dotnet-sdk-8.0` | `actions/setup-dotnet` |
+| `vpk`, same version as the `velopack` crate | `dotnet tool install -g vpk --version <version>` | same; the version is read from `Cargo.lock` |
 | `pdfium.dll` (x64) | `scripts/fetch-pdfium.sh --windows` | same |
 
-`.cargo/config.toml` points the GNU target at the cross-linker:
-
-```toml
-[target.x86_64-pc-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-```
-
-## Steps
-
-1. `cargo build --release --target x86_64-pc-windows-gnu` → `target/x86_64-pc-windows-gnu/release/simplepdf.exe`
-2. Stage `simplepdf.exe` + `pdfium/win/bin/pdfium.dll` in `dist/pack/`.
-3. `vpk [win] pack --packId SimplePDF --packVersion <Cargo.toml version> --packTitle SimplePDF --runtime win-x64 --packDir dist/pack --mainExe simplepdf.exe --outputDir dist/releases`
-4. Outputs in `dist/releases/`: `SimplePDF-win-Setup.exe`, `SimplePDF-win-Portable.zip`, `SimplePDF-<ver>-full.nupkg` (+ `-delta.nupkg` when the previous release is present in `outputDir`).
-
-Delta packages only appear if the previous `-full.nupkg` is in `dist/releases/` when `vpk` runs. In CI that means downloading the last release first (`vpk download github …`) or accepting full packages only.
-
-## Workflow
-
-Save as `.github/workflows/windows.yml`. It builds on every push and PR, and attaches the installer to a GitHub release when a `v*` tag is pushed.
-
-```yaml
-name: Windows build
-
-on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-
-env:
-  CARGO_TERM_COLOR: always
-  VPK_VERSION: "1.2.161"
-
-jobs:
-  windows:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-          components: clippy, rustfmt
-
-      - name: MinGW cross-linker
-        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-
-      - name: vpk
-        run: dotnet tool install -g vpk --version "$VPK_VERSION"
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Lint and test (host)
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
-
-      - name: pdfium.dll
-        run: scripts/fetch-pdfium.sh --windows
-
-      - name: Build and package
-        run: scripts/package-windows.sh
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SimplePDF-windows
-          path: |
-            dist/releases/SimplePDF-win-Setup.exe
-            dist/releases/SimplePDF-win-Portable.zip
-            dist/releases/*.nupkg
-            dist/releases/releases.win.json
-            dist/releases/RELEASES
-
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/releases/SimplePDF-win-Setup.exe
-            dist/releases/SimplePDF-win-Portable.zip
-            dist/releases/*.nupkg
-            dist/releases/releases.win.json
-            dist/releases/RELEASES
-```
+`.cargo/config.toml` points the GNU target at the cross-linker.
 
 ## Conventions
 
-- **Version:** `Cargo.toml` is the single source. Bump it before tagging; the tag must be `v<version>`. Velopack won't update an installed copy to the same version.
-- **Changelog:** add an entry to `CHANGELOG.md` for every version that ships.
-- **Cache:** `Swatinem/rust-cache` keys on `Cargo.lock`, so a dependency bump means a cold build (~5 min for this crate on a runner).
-- **Auto-updates later:** the `releases.win.json`/`RELEASES` files uploaded to the GitHub release are what `velopack`'s `UpdateManager` reads. Keep uploading them even before the app checks for updates.
+- **Version:** `Cargo.toml` is the single source. Velopack won't update an installed copy to the same version.
+- **vpk:** CI installs the `vpk` version that `Cargo.lock` lists for the `velopack` crate, so a crate update moves both. The version in `README.md`, `agent.md` and the header of `scripts/package-windows.sh` is for local builds; update it together with the crate.
+- **Pdfium:** `scripts/fetch-pdfium.sh` takes the latest build from bblanchon/pdfium-binaries, so two builds of the same commit can ship different `pdfium.dll` versions.
+- **Changelog:** add an entry to `CHANGELOG.md` for every version that ships. Without one, the release gets notes without a "Neu in" section and the job prints a warning.
+- **Cache:** `Swatinem/rust-cache` keys on `Cargo.lock`, so a dependency bump means a cold build.
 
 ## Sanity check for a cross-built exe
 
-`file dist/pack/simplepdf.exe` should say `PE32+ executable (GUI) x86-64, for MS Windows`. `(GUI)` confirms `windows_subsystem = "windows"` took effect; `(console)` means a console window would open on the presentation PC.
+`file dist/pack/simplepdf.exe` should say `PE32+ executable (GUI) x86-64, for MS Windows`. `(GUI)` confirms `windows_subsystem = "windows"` took effect; `(console)` means a console window would open on the presentation PC. The `package` job checks this.

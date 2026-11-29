@@ -1,0 +1,172 @@
+name: CI
+
+# Push to main and pull requests: lint, test and build the Windows packages.
+# Pushed tag v<version>: the same, then publish the packages as a GitHub release.
+# CI.md describes the jobs and the release contract.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push replaces a running PR build, but never a main or release build.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+  package:
+    name: Windows packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # First, so a wrong tag fails before the build. The release job needs this job.
+      - name: Tag matches Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $version (expected v$version)"
+            exit 1
+          fi
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: MinGW cross-linker
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+
+      # vpk has to be the same version as the velopack crate the app links, so take it from Cargo.lock.
+      - name: vpk (version of the velopack crate)
+        run: |
+          vpk_version=$(awk '$0 == "name = \"velopack\"" { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          [[ -n "$vpk_version" ]] || { echo "::error::velopack not found in Cargo.lock"; exit 1; }
+          echo "vpk $vpk_version"
+          dotnet tool install -g vpk --version "$vpk_version"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: pdfium.dll
+        run: scripts/fetch-pdfium.sh --windows
+
+      - name: Build and package
+        run: scripts/package-windows.sh
+
+      # The Toolcase launcher and Velopack's updater look these names up in the release.
+      - name: Expected package files
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          missing=0
+          for name in SimplePDF-win-Portable.zip SimplePDF-win-Setup.exe "SimplePDF-$version-full.nupkg" \
+            RELEASES releases.win.json assets.win.json; do
+            if [[ ! -s "dist/releases/$name" ]]; then
+              echo "::error::missing dist/releases/$name"
+              missing=1
+            fi
+          done
+          # A console subsystem exe would open a console window on the presentation PC.
+          file dist/pack/simplepdf.exe | grep -q '(GUI)' || { echo "::error::simplepdf.exe is not a GUI executable"; missing=1; }
+          exit "$missing"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SimplePDF-windows
+          path: dist/releases/
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: SimplePDF-windows
+          path: dist/releases
+
+      - name: Release notes
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # The CHANGELOG.md section of this version: from its "## <version>" heading to the next heading.
+          changes=$(awk -v v="$version" '$1 == "##" { on = ($2 == v); next } on' CHANGELOG.md)
+          [[ -n "${changes//[[:space:]]/}" ]] || echo "::warning::CHANGELOG.md has no entry for $version"
+          {
+            echo "## Download"
+            echo
+            echo "- **SimplePDF-win-Setup.exe**: installer (per user, no admin rights). Updates an existing installation."
+            echo "- **SimplePDF-win-Portable.zip**: no installation, unzip and start \`SimplePDF.exe\`."
+            echo
+            echo "Not code-signed: if SmartScreen warns, choose *More info → Run anyway*."
+            echo
+            if [[ -n "${changes//[[:space:]]/}" ]]; then
+              echo "## Neu in $version"
+              echo "$changes"
+              echo
+            fi
+            echo "Frühere Änderungen: [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/CHANGELOG.md)"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          files=(
+            dist/releases/SimplePDF-win-Setup.exe
+            dist/releases/SimplePDF-win-Portable.zip
+            dist/releases/*.nupkg
+            dist/releases/RELEASES
+            dist/releases/releases.win.json
+            dist/releases/assets.win.json
+          )
+          # A re-run after a partial failure finds the release already there and replaces its files.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag \
+              --title "SimplePDF $version" --notes-file release-notes.md
+          fi
