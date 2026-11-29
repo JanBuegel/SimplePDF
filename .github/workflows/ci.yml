@@ -94,7 +94,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           missing=0
-          for name in SimplePDF-win-Portable.zip SimplePDF-win-Setup.exe "SimplePDF-$version-full.nupkg" \
+          for name in Blattwerk-win-Portable.zip Blattwerk-win-Setup.exe "Blattwerk-$version-full.nupkg" \
             RELEASES releases.win.json assets.win.json; do
             if [[ ! -s "dist/releases/$name" ]]; then
               echo "::error::missing dist/releases/$name"
@@ -102,12 +102,12 @@ jobs:
             fi
           done
           # A console subsystem exe would open a console window on the presentation PC.
-          file dist/pack/simplepdf.exe | grep -q '(GUI)' || { echo "::error::simplepdf.exe is not a GUI executable"; missing=1; }
+          file dist/pack/blattwerk.exe | grep -q '(GUI)' || { echo "::error::blattwerk.exe is not a GUI executable"; missing=1; }
           exit "$missing"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SimplePDF-windows
+          name: Blattwerk-windows
           path: dist/releases/
           if-no-files-found: error
 
@@ -126,7 +126,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: SimplePDF-windows
+          name: Blattwerk-windows
           path: dist/releases
 
       - name: Release notes
@@ -138,8 +138,8 @@ jobs:
           {
             echo "## Download"
             echo
-            echo "- **SimplePDF-win-Setup.exe**: installer (per user, no admin rights). Updates an existing installation."
-            echo "- **SimplePDF-win-Portable.zip**: no installation, unzip and start \`SimplePDF.exe\`."
+            echo "- **Blattwerk-win-Setup.exe**: installer (per user, no admin rights). Updates an existing installation."
+            echo "- **Blattwerk-win-Portable.zip**: no installation, unzip and start \`Blattwerk.exe\`."
             echo
             echo "Not code-signed: if SmartScreen warns, choose *More info → Run anyway*."
             echo
@@ -156,8 +156,8 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           files=(
-            dist/releases/SimplePDF-win-Setup.exe
-            dist/releases/SimplePDF-win-Portable.zip
+            dist/releases/Blattwerk-win-Setup.exe
+            dist/releases/Blattwerk-win-Portable.zip
             dist/releases/*.nupkg
             dist/releases/RELEASES
             dist/releases/releases.win.json
@@ -168,5 +168,5 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag \
-              --title "SimplePDF $version" --notes-file release-notes.md
+              --title "Blattwerk $version" --notes-file release-notes.md
           fi

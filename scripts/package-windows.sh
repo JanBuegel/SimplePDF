@@ -17,7 +17,7 @@ dll=pdfium/win/bin/pdfium.dll
 [[ -f $dll ]] || { echo "missing $dll: run scripts/fetch-pdfium.sh --windows" >&2; exit 1; }
 
 cargo build --release --target "$target"
-exe=target/$target/release/simplepdf.exe
+exe=target/$target/release/blattwerk.exe
 file "$exe"
 
 pack=dist/pack
@@ -26,6 +26,6 @@ mkdir -p "$pack" dist/releases
 cp "$exe" "$dll" "$pack/"
 
 # vpk only cross-packages for Windows when told so with the [win] directive.
-vpk '[win]' pack --packId SimplePDF --packVersion "$version" --packTitle SimplePDF \
-  --runtime win-x64 --packDir "$pack" --mainExe simplepdf.exe --outputDir dist/releases
+vpk '[win]' pack --packId Blattwerk --packVersion "$version" --packTitle Blattwerk \
+  --runtime win-x64 --packDir "$pack" --mainExe blattwerk.exe --outputDir dist/releases
 ls -l dist/releases

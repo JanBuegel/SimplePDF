@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generates a Bitfocus Companion page export (.companionconfig) for SimplePDF.
+"""Generates a Bitfocus Companion page export (.companionconfig) for Blattwerk.
 
 Creates a "Generic: OSC" connection and one page of buttons. Import it in Companion via
 Import / Export -> Import. Tested against Companion 5.1 with generic-osc 3.0.0.
 
-    scripts/companion-page.py --host <simplepdf-pc-ip> [--port 9000] [--feedback-port 9001] [-o out.companionconfig]
+    scripts/companion-page.py --host <blattwerk-pc-ip> [--port 9000] [--feedback-port 9001] [-o out.companionconfig]
 
-Start SimplePDF with `--feedback <companion-ip>:<feedback-port>` for the button highlights.
+Start Blattwerk with `--feedback <companion-ip>:<feedback-port>` for the button highlights.
 """
 
 import argparse
@@ -14,7 +14,7 @@ import gzip
 import itertools
 import json
 
-CONN = "simplepdf"
+CONN = "blattwerk"
 # generic-osc has 4 upgrade scripts; marking entities as current skips them.
 UPGRADE_INDEX = 3
 
@@ -135,7 +135,7 @@ def build(host, port, feedback_port):
         "type": "page",
         "companionBuild": "5.1.1",
         "page": {
-            "name": "SimplePDF",
+            "name": "Blattwerk",
             "controls": controls,
             "gridSize": {"minColumn": 0, "maxColumn": 7, "minRow": 0, "maxRow": 3},
             "pageVariables": [],
@@ -147,7 +147,7 @@ def build(host, port, feedback_port):
                 "moduleId": "generic-osc",
                 "moduleVersionId": "3.0.0",
                 "updatePolicy": "stable",
-                "label": "SimplePDF",
+                "label": "Blattwerk",
                 "sortOrder": 0,
                 "enabled": True,
                 "lastUpgradeIndex": UPGRADE_INDEX,
@@ -167,10 +167,10 @@ def build(host, port, feedback_port):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--host", required=True, help="IP of the PC running SimplePDF")
-    p.add_argument("--port", type=int, default=9000, help="SimplePDF OSC port")
+    p.add_argument("--host", required=True, help="IP of the PC running Blattwerk")
+    p.add_argument("--port", type=int, default=9000, help="Blattwerk OSC port")
     p.add_argument("--feedback-port", type=int, default=9001, help="port Companion listens on for status")
-    p.add_argument("-o", "--output", default="simplepdf.companionconfig")
+    p.add_argument("-o", "--output", default="blattwerk.companionconfig")
     args = p.parse_args()
 
     data = json.dumps(build(args.host, args.port, args.feedback_port), ensure_ascii=False).encode()

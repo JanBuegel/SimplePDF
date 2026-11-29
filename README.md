@@ -1,4 +1,6 @@
-# SimplePDF
+# Blattwerk
+
+*Formerly SimplePDF.* Part of the Stellwerk / Bildwerk / Blattwerk family.
 
 **A presenter view for PDFs.** Show slides fullscreen on the projector while the laptop screen shows a live preview, the next page and an overview of all pages. Control it with the keyboard, a presenter clicker, or over the network via OSC, e.g. from a Bitfocus Companion / Stream Deck.
 
@@ -19,16 +21,18 @@ Download from the [latest release](https://github.com/JanBuegel/SimplePDF/releas
 
 | File | Use |
 |---|---|
-| `SimplePDF-win-Setup.exe` | Installer. It installs per user to `%LocalAppData%\SimplePDF`, needs no admin rights, and creates Start-menu and desktop shortcuts. Installing a newer version updates the existing one. |
-| `SimplePDF-win-Portable.zip` | No installation: unzip and start `SimplePDF.exe`. |
+| `Blattwerk-win-Setup.exe` | Installer. It installs per user to `%LocalAppData%\Blattwerk`, needs no admin rights, and creates Start-menu and desktop shortcuts. Installing a newer version updates the existing one. |
+| `Blattwerk-win-Portable.zip` | No installation: unzip and start `Blattwerk.exe`. |
+
+**Coming from SimplePDF:** Blattwerk installs next to an existing SimplePDF installation and does not update it. Uninstall *SimplePDF* in *Settings → Apps* once Blattwerk works for you, and change shortcuts from `%LocalAppData%\SimplePDF\current\simplepdf.exe` to `%LocalAppData%\Blattwerk\current\blattwerk.exe`. OSC addresses, ports and command-line options are unchanged; the old `SIMPLEPDF_*` environment variables still work.
 
 The builds are not code-signed, so Windows SmartScreen may warn on first start: choose *Weitere Informationen → Trotzdem ausführen* (*More info → Run anyway*).
 
-On first start, Windows asks whether SimplePDF may use the network. Allow it if you want to control it from another device (see [Network](#network-and-osc)).
+On first start, Windows asks whether Blattwerk may use the network. Allow it if you want to control it from another device (see [Network](#network-and-osc)).
 
 ## Quick start
 
-1. Start SimplePDF and drag a folder of PDFs (or a single PDF) onto the window. Alternatively, start it with the folder as argument: `simplepdf.exe "D:\Talks"`.
+1. Start Blattwerk and drag a folder of PDFs (or a single PDF) onto the window. Alternatively, start it with the folder as argument: `blattwerk.exe "D:\Talks"`.
 2. Click a file in the list.
 3. Press `F5` to open the output on the external display. It goes to a monitor that isn't showing the control window; pick another one in the toolbar if needed.
 4. Turn pages with the arrow keys, PageUp/PageDown or a presenter clicker. `Esc` closes the output.
@@ -78,7 +82,7 @@ Page keys never switch files: at the last page, "next" does nothing. Presenter c
 
 ## Network and OSC
 
-SimplePDF listens for [OSC](https://opensoundcontrol.stanford.edu/) messages on **UDP port 9000, on all network interfaces** (`0.0.0.0`). It works on any network: LAN, Wi-Fi, a direct cable or a VPN. To restrict it, use `--osc-bind` with the address of one interface (e.g. `--osc-bind 127.0.0.1` for local control only). To change the port, use `--osc-port`.
+Blattwerk listens for [OSC](https://opensoundcontrol.stanford.edu/) messages on **UDP port 9000, on all network interfaces** (`0.0.0.0`). It works on any network: LAN, Wi-Fi, a direct cable or a VPN. To restrict it, use `--osc-bind` with the address of one interface (e.g. `--osc-bind 127.0.0.1` for local control only). To change the port, use `--osc-port`.
 
 When controlling from another device, allow inbound UDP on that port in the firewall. Windows asks on first start.
 
@@ -108,7 +112,7 @@ The folder is re-read before every file selection, so files copied in during a s
 
 ### Status feedback
 
-With `--feedback HOST:PORT`, SimplePDF sends its state to that address whenever it changes (only the changed values):
+With `--feedback HOST:PORT`, Blattwerk sends its state to that address whenever it changes (only the changed values):
 
 | Address | Type |
 |---|---|
@@ -125,32 +129,32 @@ With `--feedback HOST:PORT`, SimplePDF sends its state to that address whenever 
 
 ### Bitfocus Companion
 
-SimplePDF needs no Companion module. The built-in **Generic: OSC** connection is enough.
+Blattwerk needs no Companion module. The built-in **Generic: OSC** connection is enough.
 
 **Ready-made page:**
 
 ```sh
-scripts/companion-page.py --host <ip-of-the-simplepdf-pc>   # -> simplepdf.companionconfig
+scripts/companion-page.py --host <ip-of-the-blattwerk-pc>   # -> blattwerk.companionconfig
 ```
 
-Import it in Companion via *Import / Export → Import*. It contains the connection and a page of buttons: previous/next, first/last, Vollbild/Übersicht, black screen, files 1–7, previous/next file, rescan and output on/off. Buttons light up from the status feedback. For that, start SimplePDF with `--feedback <ip-of-the-companion-pc>:9001`.
+Import it in Companion via *Import / Export → Import*. It contains the connection and a page of buttons: previous/next, first/last, Vollbild/Übersicht, black screen, files 1–7, previous/next file, rescan and output on/off. Buttons light up from the status feedback. For that, start Blattwerk with `--feedback <ip-of-the-companion-pc>:9001`.
 
 **Manual setup:**
 
-1. Add a **Generic: OSC** connection with the SimplePDF PC as target host and port 9000.
-2. Optionally, enable feedback listening in that connection and start SimplePDF with `--feedback <companion-ip>:<listen-port>`.
+1. Add a **Generic: OSC** connection with the Blattwerk PC as target host and port 9000.
+2. Optionally, enable feedback listening in that connection and start Blattwerk with `--feedback <companion-ip>:<listen-port>`.
 3. Create buttons with the action *Send message without arguments* and paths like `/pdf/next`. Use *Send integer* or *Send string* for `/pdf/page`, `/pdf/file/select` and `/pdf/file/open`.
 
-A Windows shortcut with arguments is the easiest way to start SimplePDF with the right folder and feedback address:
+A Windows shortcut with arguments is the easiest way to start Blattwerk with the right folder and feedback address:
 
 ```
-"%LocalAppData%\SimplePDF\current\simplepdf.exe" "D:\Talks" --feedback 10.0.0.20:9001
+"%LocalAppData%\Blattwerk\current\blattwerk.exe" "D:\Talks" --feedback 10.0.0.20:9001
 ```
 
 ## Command line
 
 ```
-simplepdf [PATH] [--osc-port 9000] [--osc-bind 0.0.0.0] [--feedback HOST:PORT]
+blattwerk [PATH] [--osc-port 9000] [--osc-bind 0.0.0.0] [--feedback HOST:PORT]
                  [--monitor NAME] [--present] [--overview]
 ```
 
@@ -166,17 +170,19 @@ simplepdf [PATH] [--osc-port 9000] [--osc-bind 0.0.0.0] [--feedback HOST:PORT]
 
 ## Troubleshooting
 
-**Log file:** `%LocalAppData%\SimplePDF\simplepdf.log` (Linux/macOS: `simplepdf.log` in the temp folder). It records the chosen GPUs, monitors, dropped frames and crashes.
+**Log file:** `%LocalAppData%\Blattwerk\blattwerk.log` (Linux/macOS: `blattwerk.log` in the temp folder). It records the chosen GPUs, monitors, dropped frames and crashes.
 
-**Port 9000 already in use:** another SimplePDF is still running, or another program uses the port. Close it, or use `--osc-port`.
+**Port 9000 already in use:** another Blattwerk is still running, or another program uses the port. Close it, or use `--osc-port`.
 
 **Graphics problems (laptops with two GPUs):** each window renders on its own GPU. By default, the control window uses the power-saving GPU (usually the one driving the internal display) and the output uses the high-performance GPU, both with DirectX 12 on Windows. Environment variables override this:
 
 | Variable | Values |
 |---|---|
-| `SIMPLEPDF_CONTROL_GPU`, `SIMPLEPDF_OUTPUT_GPU` | `low`, `high`, `none` |
-| `SIMPLEPDF_CONTROL_BACKEND`, `SIMPLEPDF_OUTPUT_BACKEND` | `dx12`, `vulkan`, `gl` |
-| `SIMPLEPDF_PRESENT` | `fifo`, `mailbox`, `immediate`, `auto` |
+| `BLATTWERK_CONTROL_GPU`, `BLATTWERK_OUTPUT_GPU` | `low`, `high`, `none` |
+| `BLATTWERK_CONTROL_BACKEND`, `BLATTWERK_OUTPUT_BACKEND` | `dx12`, `vulkan`, `gl` |
+| `BLATTWERK_PRESENT` | `fifo`, `mailbox`, `immediate`, `auto` |
+
+The old names (`SIMPLEPDF_CONTROL_GPU` …) still work; a `BLATTWERK_` variable wins if both are set.
 
 ## Building
 
@@ -204,9 +210,9 @@ scripts/package-windows.sh                               # -> dist/releases/
 ```powershell
 .\scripts\fetch-pdfium.ps1         # pdfium.dll -> pdfium\bin and target\{debug,release}
 dotnet tool install -g vpk         # once; needs the .NET 8 SDK
-.\scripts\package-windows.ps1      # -> dist\releases\SimplePDF-win-Setup.exe (+ Portable.zip)
+.\scripts\package-windows.ps1      # -> dist\releases\Blattwerk-win-Setup.exe (+ Portable.zip)
 ```
 
-The version comes from `Cargo.toml`. Release builds on Windows have no console window. Without the installer, put `simplepdf.exe` and `pdfium.dll` in the same folder.
+The version comes from `Cargo.toml`. Release builds on Windows have no console window. Without the installer, put `blattwerk.exe` and `pdfium.dll` in the same folder.
 
 `CI.md` describes the GitHub Actions workflow, `CHANGELOG.md` lists the changes per version.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unveröffentlicht
+
+- **SimplePDF heißt jetzt Blattwerk.** Programm, Fenstertitel, Installer und Downloads tragen den neuen Namen: `Blattwerk-win-Setup.exe`, `Blattwerk-win-Portable.zip`, Programmdatei `blattwerk.exe`. OSC-Befehle, Ports und Kommandozeilenoptionen bleiben gleich.
+- **Bestehende SimplePDF-Installationen werden nicht aktualisiert.** Der Installer legt Blattwerk unter `%LocalAppData%\Blattwerk` neben ein vorhandenes SimplePDF. SimplePDF danach unter *Einstellungen → Apps* deinstallieren und Verknüpfungen auf `%LocalAppData%\Blattwerk\current\blattwerk.exe` umstellen. Das Protokoll liegt jetzt in `%LocalAppData%\Blattwerk\blattwerk.log`.
+- Die Umgebungsvariablen heißen `BLATTWERK_…`; die alten `SIMPLEPDF_…` funktionieren weiter.
+
 ## 0.1.5 – 2026-10-26
 
 - Bildanpassung pro PDF: Ränder links/rechts/oben/unten beschneiden, A4-quer-auf-16:9-Vorgabe und optional auf die Ausgabe strecken. Vorschau und Ausgabe zeigen dieselbe Anpassung. Einstellungen werden während der Sitzung pro Datei gemerkt.

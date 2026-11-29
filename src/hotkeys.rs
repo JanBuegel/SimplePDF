@@ -1,4 +1,4 @@
-//! System-wide presenter clicker keys, so a clicker works even when SimplePDF isn't focused.
+//! System-wide presenter clicker keys, so a clicker works even when Blattwerk isn't focused.
 //!
 //! Windows only: PageUp/PageDown and Left/Right are registered as global hotkeys while enabled
 //! (the app enables them while the output is shown). Registered keys are taken away from all
