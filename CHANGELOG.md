@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.2.0 – 2026-11-29
 
 - **SimplePDF heißt jetzt Blattwerk.** Programm, Fenstertitel, Installer und Downloads tragen den neuen Namen: `Blattwerk-win-Setup.exe`, `Blattwerk-win-Portable.zip`, Programmdatei `blattwerk.exe`. OSC-Befehle, Ports und Kommandozeilenoptionen bleiben gleich.
 - **Bestehende SimplePDF-Installationen werden nicht aktualisiert.** Der Installer legt Blattwerk unter `%LocalAppData%\Blattwerk` neben ein vorhandenes SimplePDF. SimplePDF danach unter *Einstellungen → Apps* deinstallieren und Verknüpfungen auf `%LocalAppData%\Blattwerk\current\blattwerk.exe` umstellen. Das Protokoll liegt jetzt in `%LocalAppData%\Blattwerk\blattwerk.log`.
