@@ -110,6 +110,15 @@ fn window_title(dir: &Path) -> String {
     format!("{folder} – Blattwerk")
 }
 
+/// The egui context of a window. Always dark: the app runs in dark rooms, next to a projector.
+/// Without this egui follows the system theme (`ThemePreference::System`, fed by winit's
+/// `system_theme()` and theme-change events) and is only dark where the system reports nothing.
+fn new_context() -> egui::Context {
+    let ctx = egui::Context::default();
+    ctx.set_theme(egui::Theme::Dark);
+    ctx
+}
+
 struct Win {
     window: Arc<Window>,
     egui: egui_winit::State,
@@ -144,7 +153,7 @@ impl Win {
         let window = Arc::new(event_loop.create_window(attrs)?);
         let fresh = gfx.is_none();
         let mut gfx = gfx.unwrap_or_else(|| {
-            let ctx = egui::Context::default();
+            let ctx = new_context();
             let frame_dropped = Arc::new(Mutex::new(None));
             let dropped = frame_dropped.clone();
             let mut setup = egui_wgpu::WgpuSetupCreateNew::from_display_handle(
@@ -575,6 +584,8 @@ impl ApplicationHandler<UserEvent> for App {
         self.title = window_title(&self.pres.library.dir);
         let mut attrs = Window::default_attributes()
             .with_title(&self.title)
+            // Dark title bar where the system draws one to the window's theme.
+            .with_theme(Some(winit::window::Theme::Dark))
             .with_inner_size(winit::dpi::LogicalSize::new(1400.0, 900.0));
         if let Some(primary) = event_loop.primary_monitor() {
             attrs = attrs.with_position(primary.position());
@@ -750,6 +761,28 @@ mod tests {
         ]);
         assert_eq!(first_setting("PRESENT", both).as_deref(), Some("mailbox"));
         assert_eq!(first_setting("PRESENT", env(&[])), None);
+    }
+
+    #[test]
+    fn windows_are_dark_whatever_the_system_theme_says() {
+        let ctx = new_context();
+        assert_eq!(
+            ctx.options(|o| o.theme_preference),
+            egui::ThemePreference::Dark
+        );
+        let light_system = || egui::RawInput {
+            system_theme: Some(egui::Theme::Light),
+            ..Default::default()
+        };
+        let run = |ctx: &egui::Context| ctx.run_ui(light_system(), |_| {}).textures_delta.clear();
+        // A light system theme arriving with the input does not switch the window to light.
+        run(&ctx);
+        assert_eq!(ctx.theme(), egui::Theme::Dark);
+        assert!(ctx.global_style().visuals.dark_mode);
+        // What it did before: a plain context follows the system.
+        let plain = egui::Context::default();
+        run(&plain);
+        assert_eq!(plain.theme(), egui::Theme::Light);
     }
 
     #[test]
