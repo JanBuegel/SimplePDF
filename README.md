@@ -104,6 +104,8 @@ Page keys never switch files: at the last page, "next" does nothing. Presenter c
 
 Blattwerk listens for [OSC](https://opensoundcontrol.stanford.edu/) messages on **UDP port 9000, on all network interfaces** (`0.0.0.0`). It works on any network: LAN, Wi-Fi, a direct cable or a VPN. To restrict it, use `--osc-bind` with the address of one interface (e.g. `--osc-bind 127.0.0.1` for local control only). To change the port, use `--osc-port`.
 
+The status line at the bottom of the control window shows the state: `Fernsteuerung: OSC 9000 bereit` with the port that is really bound, or in red `Fernsteuerung: Port 9000 belegt` when another program (often a second Blattwerk) already has it.
+
 When controlling from another device, allow inbound UDP on that port in the firewall. Windows asks on first start.
 
 The `/pdf` prefix is optional, and addresses are case-insensitive. On trigger addresses (marked ✱), a first argument of `0` is ignored, so a button can send `1` on press and `0` on release without firing twice.

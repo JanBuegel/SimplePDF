@@ -12,6 +12,7 @@
 - **Vollständiger Tastenhinweis:** Die Statuszeile nennt jetzt alle Tasten, auch U, F, `.`, Pos1/Ende, Leertaste, Enter und Rücktaste, und was Esc tut (Ausgabe beenden). Hinweis und Tastenauswertung lesen dieselbe Tabelle.
 - **Fenstertitel „<Ordner> – Blattwerk“:** Der Titel des Steuerfensters nennt den geöffneten Ordner und folgt einem Ordnerwechsel. Die Versionsnummer steht nicht mehr im Titel; `blattwerk --version` und das Protokoll nennen sie.
 - **Hinweis bei nur einem Monitor:** Neben dem Ausgabe-Knopf steht dann gelb „Nur ein Monitor – die Ausgabe verdeckt die Steuerung. Esc beendet die Ausgabe.“
+- **Fernsteuerung in der Statuszeile:** Unten rechts steht mit grünem Punkt „Fernsteuerung: OSC 9000 bereit“, mit dem Port, der wirklich geöffnet ist, dahinter gegebenenfalls „Rückmeldung an <Adresse>“. Ist der Port belegt, steht dort rot „Fernsteuerung: Port 9000 belegt“ mit dem nächsten Schritt. Vorher stand oben rechts „OSC: udp 0.0.0.0:9000“ bzw. „OSC: aus“.
 - **Fehlermeldungen auf Deutsch mit dem nächsten Schritt:** z. B. „Pdfium fehlt – PDFs lassen sich nicht öffnen. Die Datei … neben die Programmdatei legen oder Blattwerk neu installieren“ oder „… lässt sich nicht öffnen: sie ist mit einem Kennwort geschützt“. Eine Meldung verschwindet mit der nächsten Aktion an Datei, Ordner oder Ausgabe oder per ✕; vorher blieb sie neben dem neuen Zustand stehen. Was den ganzen Lauf betrifft (Pdfium fehlt, Rückmeldung nicht möglich), bleibt stehen; vorher verschwand es beim ersten Öffnen einer Datei.
 
 ## 0.1.5 – 2026-10-26

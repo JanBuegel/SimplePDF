@@ -19,7 +19,7 @@ use crate::command::{Command, Mode, UserEvent};
 use crate::hotkeys::GlobalKeys;
 use crate::keys;
 use crate::library::is_pdf;
-use crate::osc::Feedback;
+use crate::osc::{Feedback, Remote};
 use crate::state::Presentation;
 use crate::ui::{self, ControlInfo, ControlUi, Textures};
 
@@ -331,7 +331,7 @@ pub struct App {
     output_aspect: f32,
     control_ui: ControlUi,
     feedback: Option<Feedback>,
-    osc_info: String,
+    remote: Remote,
     pending: Vec<Command>,
     /// Title the control window currently has.
     title: String,
@@ -345,7 +345,7 @@ impl App {
     pub fn new(
         pres: Presentation,
         feedback: Option<Feedback>,
-        osc_info: String,
+        remote: Remote,
         initial: Vec<Command>,
         keys: Option<GlobalKeys>,
         proxy: EventLoopProxy<UserEvent>,
@@ -359,7 +359,7 @@ impl App {
             output_aspect: 16.0 / 9.0,
             control_ui: ControlUi::default(),
             feedback,
-            osc_info,
+            remote,
             pending: initial,
             title: String::new(),
             keys,
@@ -536,7 +536,8 @@ impl App {
         let info = ControlInfo {
             monitors: &monitors,
             output_on: self.output_on.as_deref(),
-            osc: &self.osc_info,
+            remote: &self.remote,
+            feedback_to: self.feedback.as_ref().map(Feedback::target),
             clicker: self.keys.as_ref().map(|k| (k.is_enabled(), k.registered())),
             output_aspect: self.output_aspect,
         };

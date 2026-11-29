@@ -10,6 +10,7 @@ use egui::{
 use crate::command::{Command, Mode};
 use crate::keys;
 use crate::library;
+use crate::osc::Remote;
 use crate::pdf::Kind;
 use crate::state::{ImageKey, Presentation};
 
@@ -250,7 +251,9 @@ pub struct ControlUi {
 pub struct ControlInfo<'a> {
     pub monitors: &'a [String],
     pub output_on: Option<&'a str>,
-    pub osc: &'a str,
+    pub remote: &'a Remote,
+    /// Where status feedback is sent, if anywhere.
+    pub feedback_to: Option<std::net::SocketAddr>,
     /// System-wide clicker keys: (active, registered key count); `None` if unsupported.
     pub clicker: Option<(bool, usize)>,
     /// Width / height of the output display, for the preview box.
@@ -342,9 +345,6 @@ pub fn control(
                     );
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(info.osc)
-            });
         });
         ui.horizontal(|ui| {
             ui.add_enabled_ui(pres.current_path().is_some(), |ui| {
@@ -408,6 +408,21 @@ pub fn control(
                     cmds.push(Command::ClearError);
                 }
             }
+            // Services on the right, as a dot and words. Right-to-left: last added is leftmost.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(target) = info.feedback_to {
+                    ui.weak(format!("· Rückmeldung an {target}"));
+                }
+                let ready = info.remote.is_ready();
+                if ready {
+                    ui.label(info.remote.text());
+                } else {
+                    ui.colored_label(Color32::LIGHT_RED, info.remote.text());
+                }
+                let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(dot.center(), 4.0, if ready { GREEN } else { RED });
+            });
         });
         // Every key that does something, read from the table the key handler uses.
         ui.horizontal_wrapped(|ui| {

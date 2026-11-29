@@ -13,7 +13,7 @@ mod state;
 mod ui;
 mod update;
 
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::ToSocketAddrs;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -109,26 +109,13 @@ fn main() -> anyhow::Result<()> {
         initial.push(Command::SetOutput(true));
     }
 
-    let osc_addr = format!("{}:{}", args.osc_bind, args.osc_port);
     let osc_proxy = proxy.clone();
-    let mut osc_info = match osc_addr
-        .parse::<SocketAddr>()
-        .map_err(anyhow::Error::from)
-        .and_then(|addr| {
-            osc::spawn_listener(addr, move |cmd| {
-                let _ = osc_proxy.send_event(UserEvent::Command(cmd));
-            })
-        }) {
-        Ok(()) => format!("OSC: udp {osc_addr}"),
-        Err(e) => {
-            log::error!("OSC {osc_addr}: {e}");
-            problems.push(format!(
-                "OSC-Fernsteuerung auf {osc_addr} ließ sich nicht starten. Läuft Blattwerk schon? \
-                 Sonst mit --osc-port einen anderen Port wählen."
-            ));
-            "OSC: aus".into()
-        }
-    };
+    let remote = osc::Remote::start(&args.osc_bind, args.osc_port, move |cmd| {
+        let _ = osc_proxy.send_event(UserEvent::Command(cmd));
+    });
+    if !remote.is_ready() {
+        eprintln!("{}", remote.text());
+    }
 
     let feedback = args.feedback.as_deref().and_then(|f| {
         match f
@@ -138,10 +125,7 @@ fn main() -> anyhow::Result<()> {
                 let addr = a.next().ok_or_else(|| anyhow::anyhow!("no address"))?;
                 osc::Feedback::new(addr)
             }) {
-            Ok(fb) => {
-                osc_info.push_str(&format!(" · Feedback an {f}"));
-                Some(fb)
-            }
+            Ok(fb) => Some(fb),
             Err(e) => {
                 log::error!("feedback {f}: {e}");
                 problems.push(format!(
@@ -166,7 +150,7 @@ fn main() -> anyhow::Result<()> {
         let _ = keys_proxy.send_event(UserEvent::Command(cmd));
     });
 
-    let mut app = app::App::new(pres, feedback, osc_info, initial, keys, proxy);
+    let mut app = app::App::new(pres, feedback, remote, initial, keys, proxy);
     event_loop.run_app(&mut app)?;
     Ok(())
 }
