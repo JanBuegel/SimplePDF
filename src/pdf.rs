@@ -71,6 +71,12 @@ pub fn spawn(
         .spawn(move || {
             let pdfium = Pdfium::new(bindings);
             worker(&pdfium, requests, responses, wake);
+        })
+        .map_err(|e| {
+            log::error!("pdf-render thread: {e}");
+            anyhow::anyhow!(
+                "PDF-Anzeige ließ sich nicht starten – PDFs lassen sich nicht öffnen. Blattwerk neu starten."
+            )
         })?;
     Ok(())
 }
@@ -100,11 +106,41 @@ fn bind_pdfium() -> anyhow::Result<Box<dyn PdfiumLibraryBindings>> {
         }
     }
     Pdfium::bind_to_system_library().map_err(|e| {
-        anyhow::anyhow!(
-            "Pdfium library not found ({e}). Put {} next to the executable (see scripts/fetch-pdfium.*)",
-            Pdfium::pdfium_platform_library_name().to_string_lossy()
-        )
+        log::error!("Pdfium not found in {dirs:?} or the system search path: {e}");
+        anyhow::anyhow!(pdfium_missing(
+            &Pdfium::pdfium_platform_library_name().to_string_lossy()
+        ))
     })
+}
+
+/// What the footer says when the Pdfium library `lib` could not be loaded.
+fn pdfium_missing(lib: &str) -> String {
+    format!(
+        "Pdfium fehlt – PDFs lassen sich nicht öffnen. Die Datei {lib} neben die Programmdatei \
+         legen oder Blattwerk neu installieren, dann neu starten."
+    )
+}
+
+/// What the footer says when Pdfium could not open `path`: what failed, why, what to do next.
+fn open_error(path: &Path, e: &PdfiumError) -> String {
+    use PdfiumInternalError as E;
+    let name = crate::library::file_name(path);
+    let why = match e {
+        PdfiumError::PdfiumLibraryInternalError(E::PasswordError) => {
+            "sie ist mit einem Kennwort geschützt. Ohne Kennwort neu exportieren."
+        }
+        PdfiumError::PdfiumLibraryInternalError(E::SecurityError) => {
+            "ihre Sicherheitseinstellungen verbieten das Anzeigen. Ohne Schutz neu exportieren."
+        }
+        PdfiumError::PdfiumLibraryInternalError(E::FormatError) => {
+            "sie ist keine gültige PDF-Datei oder beschädigt. Neu exportieren."
+        }
+        PdfiumError::PdfiumLibraryInternalError(E::FileError) => {
+            "sie ist nicht lesbar. Prüfen, ob sie noch da ist und gelesen werden darf."
+        }
+        _ => "Pdfium meldet einen Fehler. Neu exportieren; Einzelheiten stehen im Protokoll.",
+    };
+    format!("„{name}“ lässt sich nicht öffnen: {why}")
 }
 
 struct Job {
@@ -149,7 +185,10 @@ fn worker(
                     doc = None;
                     let result = pdfium
                         .load_pdf_from_file(&path, None)
-                        .map_err(|e| format!("{}: {e}", path.display()))
+                        .map_err(|e| {
+                            log::error!("open {}: {e}", path.display());
+                            open_error(&path, &e)
+                        })
                         .map(|d| {
                             let sizes = d
                                 .pages()
@@ -222,4 +261,29 @@ fn render(doc: &PdfDocument, job: &Job) -> Option<ColorImage> {
         size,
         &bitmap.as_rgba_bytes(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_errors_name_the_file_the_cause_and_the_next_step() {
+        let path = Path::new("/tmp/vortrag.pdf");
+        let internal = PdfiumError::PdfiumLibraryInternalError;
+        let password = open_error(path, &internal(PdfiumInternalError::PasswordError));
+        assert!(password.starts_with("„vortrag.pdf“ lässt sich nicht öffnen"));
+        assert!(password.contains("Kennwort") && password.contains("neu exportieren"));
+        let format = open_error(path, &internal(PdfiumInternalError::FormatError));
+        assert!(format.contains("beschädigt"));
+        let other = open_error(path, &internal(PdfiumInternalError::Unknown));
+        assert!(other.contains("Protokoll"));
+    }
+
+    #[test]
+    fn missing_pdfium_says_what_does_not_work_and_what_to_do() {
+        let msg = pdfium_missing("libpdfium.so");
+        assert!(msg.starts_with("Pdfium fehlt – PDFs lassen sich nicht öffnen."));
+        assert!(msg.contains("libpdfium.so neben die Programmdatei"));
+    }
 }

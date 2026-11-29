@@ -305,8 +305,18 @@ pub fn control(
             if let Some(p) = pres.current_path() {
                 ui.label(library::file_name(p));
             }
+            for problem in &pres.problems {
+                ui.colored_label(Color32::LIGHT_RED, problem);
+            }
             if let Some(e) = &pres.error {
                 ui.colored_label(Color32::LIGHT_RED, e);
+                if ui
+                    .small_button("✕")
+                    .on_hover_text("Meldung schließen")
+                    .clicked()
+                {
+                    cmds.push(Command::ClearError);
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.weak("Pfeiltasten Seite · O Modus · B Schwarz · F5/Esc Ausgabe · [ ] Datei");

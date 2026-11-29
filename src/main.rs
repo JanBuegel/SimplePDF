@@ -77,13 +77,14 @@ fn main() -> anyhow::Result<()> {
     let (req_tx, req_rx) = mpsc::channel();
     let (resp_tx, resp_rx) = mpsc::channel();
     let wake = proxy.clone();
-    let mut errors = Vec::new();
+    // Problems that last for the whole run; the footer shows them until the app is closed.
+    let mut problems = Vec::new();
     let requests = match pdf::spawn(req_rx, resp_tx, move || {
         let _ = wake.send_event(UserEvent::PdfReady);
     }) {
         Ok(()) => Some(req_tx),
         Err(e) => {
-            errors.push(e.to_string());
+            problems.push(e.to_string());
             None
         }
     };
@@ -119,7 +120,11 @@ fn main() -> anyhow::Result<()> {
         }) {
         Ok(()) => format!("OSC: udp {osc_addr}"),
         Err(e) => {
-            errors.push(format!("OSC {osc_addr}: {e}"));
+            log::error!("OSC {osc_addr}: {e}");
+            problems.push(format!(
+                "OSC-Fernsteuerung auf {osc_addr} ließ sich nicht starten. Läuft Blattwerk schon? \
+                 Sonst mit --osc-port einen anderen Port wählen."
+            ));
             "OSC: aus".into()
         }
     };
@@ -137,7 +142,11 @@ fn main() -> anyhow::Result<()> {
                 Some(fb)
             }
             Err(e) => {
-                errors.push(format!("Feedback {f}: {e}"));
+                log::error!("feedback {f}: {e}");
+                problems.push(format!(
+                    "Rückmeldung an {f} nicht möglich: Adresse nicht erreichbar oder ungültig. \
+                     --feedback HOST:PORT prüfen und neu starten."
+                ));
                 None
             }
         }
@@ -145,12 +154,11 @@ fn main() -> anyhow::Result<()> {
 
     let mut pres = Presentation::new(Library::new(dir), requests, resp_rx);
     pres.output_monitor = args.monitor;
-    if !errors.is_empty() {
-        for e in &errors {
-            eprintln!("{e}");
-        }
-        pres.error = Some(errors.join(" · "));
+    for p in &problems {
+        log::error!("{p}");
+        eprintln!("{p}");
     }
+    pres.problems = problems;
 
     let keys_proxy = proxy.clone();
     let keys = hotkeys::GlobalKeys::spawn(move |cmd| {

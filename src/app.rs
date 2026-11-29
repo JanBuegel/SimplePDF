@@ -465,7 +465,11 @@ impl App {
                     Err(e) => {
                         log::error!("output window: {e}");
                         self.pres.output_wanted = false;
-                        self.pres.error = Some(format!("Ausgabefenster: {e}"));
+                        self.pres.error = Some(
+                            "Ausgabefenster ließ sich nicht öffnen. Monitor prüfen und die \
+                             Ausgabe erneut starten; Einzelheiten stehen im Protokoll."
+                                .into(),
+                        );
                     }
                 }
             }

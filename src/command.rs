@@ -79,6 +79,8 @@ pub enum Command {
     /// Presenter keys work system-wide while the output is shown (Windows).
     SetGlobalClicker(bool),
     ToggleOutput,
+    /// Dismisses the message of the last failed action (the ✕ beside it).
+    ClearError,
 }
 
 pub enum UserEvent {
