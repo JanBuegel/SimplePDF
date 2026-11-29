@@ -69,7 +69,9 @@ Name files `01_…`, `02_…` to fix their order: the list is sorted by name, an
 - **Übersicht:** all pages in a grid with the current one highlighted. Clicking a page jumps to it and switches to Einzelseite.
 - **Schwarz:** blanks the output.
 
-With only one display, the output covers the control window; toggle it with `F`.
+With only one display, the output covers the control window; the toolbar warns about it in yellow. Toggle the output with `F` or end it with `Esc`.
+
+The control window is titled `<folder> – Blattwerk`. The version is shown by `blattwerk --version` and in the log.
 
 ### Image adjustment
 

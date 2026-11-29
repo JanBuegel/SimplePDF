@@ -1,5 +1,6 @@
 //! winit application: one control window (internal display) and an optional fullscreen output window.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -96,6 +97,17 @@ fn present_mode() -> egui_wgpu::wgpu::PresentMode {
         Some("auto") => PresentMode::AutoNoVsync,
         _ => PresentMode::AutoVsync,
     }
+}
+
+/// Title of the control window: the folder on show, then the program. The version is not part
+/// of it; `--version` and the log have it.
+fn window_title(dir: &Path) -> String {
+    let folder = match dir.file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        // A drive or the root has no name of its own.
+        None => dir.display().to_string(),
+    };
+    format!("{folder} – Blattwerk")
 }
 
 struct Win {
@@ -321,6 +333,8 @@ pub struct App {
     feedback: Option<Feedback>,
     osc_info: String,
     pending: Vec<Command>,
+    /// Title the control window currently has.
+    title: String,
     /// System-wide clicker keys (Windows), enabled while the output is shown.
     keys: Option<GlobalKeys>,
     last_stats: Instant,
@@ -347,6 +361,7 @@ impl App {
             feedback,
             osc_info,
             pending: initial,
+            title: String::new(),
             keys,
             last_stats: Instant::now(),
             proxy,
@@ -484,6 +499,13 @@ impl App {
         }
         if self.pres.poll_renderer() || changed {
             self.pres.schedule_renders();
+            let title = window_title(&self.pres.library.dir);
+            if title != self.title {
+                if let Some(c) = &self.control {
+                    c.window.set_title(&title);
+                }
+                self.title = title;
+            }
             self.sync_output(event_loop);
             if let Some(keys) = &mut self.keys {
                 keys.set_enabled(self.output.is_some() && self.pres.global_clicker);
@@ -549,11 +571,9 @@ impl ApplicationHandler<UserEvent> for App {
             .fold((1920, 1080), |(w, h), (mw, mh)| (w.max(mw), h.max(mh)));
         self.pres.full_box = (w, h);
 
+        self.title = window_title(&self.pres.library.dir);
         let mut attrs = Window::default_attributes()
-            .with_title(format!(
-                "Blattwerk {} – Steuerung",
-                env!("CARGO_PKG_VERSION")
-            ))
+            .with_title(&self.title)
             .with_inner_size(winit::dpi::LogicalSize::new(1400.0, 900.0));
         if let Some(primary) = event_loop.primary_monitor() {
             attrs = attrs.with_position(primary.position());
@@ -729,6 +749,17 @@ mod tests {
         ]);
         assert_eq!(first_setting("PRESENT", both).as_deref(), Some("mailbox"));
         assert_eq!(first_setting("PRESENT", env(&[])), None);
+    }
+
+    #[test]
+    fn window_title_is_folder_then_program_without_version() {
+        assert_eq!(
+            window_title(Path::new("/home/anna/Vorträge/Messe 2026")),
+            "Messe 2026 – Blattwerk"
+        );
+        assert_eq!(window_title(Path::new("/")), "/ – Blattwerk");
+        let title = window_title(Path::new("/srv/pdf"));
+        assert!(!title.contains(env!("CARGO_PKG_VERSION")) && !title.contains("Steuerung"));
     }
 
     #[test]

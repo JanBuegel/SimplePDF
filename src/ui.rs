@@ -24,6 +24,16 @@ const ORANGE: Color32 = Color32::from_rgb(0xE8, 0x8C, 0x1E);
 /// Serious and visible to the audience: the output shows black.
 const RED: Color32 = Color32::from_rgb(0xC8, 0x28, 0x28);
 
+/// Attention: something is missing or about to get in the way.
+const YELLOW: Color32 = Color32::from_rgb(0xF5, 0xC2, 0x11);
+
+/// Warning beside the output button when the output has no display of its own. With no
+/// monitor reported at all, nothing is known and nothing is claimed.
+fn single_monitor_hint(monitors: usize) -> Option<&'static str> {
+    (monitors == 1)
+        .then_some("Nur ein Monitor – die Ausgabe verdeckt die Steuerung. Esc beendet die Ausgabe.")
+}
+
 /// What a page is to the audience right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Signal {
@@ -310,6 +320,9 @@ pub fn control(
                         .background_color(GREEN),
                 );
             }
+            if let Some(hint) = single_monitor_hint(info.monitors.len()) {
+                ui.colored_label(YELLOW, hint);
+            }
             if let Some((active, registered)) = info.clicker {
                 ui.separator();
                 let mut global = pres.global_clicker;
@@ -576,6 +589,16 @@ fn thumbnails(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_monitor_hint_appears_only_with_exactly_one_monitor() {
+        let hint = single_monitor_hint(1).expect("one monitor: the output covers the controls");
+        assert!(hint.starts_with("Nur ein Monitor – die Ausgabe verdeckt die Steuerung."));
+        assert!(hint.contains("Esc"));
+        assert_eq!(single_monitor_hint(2), None);
+        assert_eq!(single_monitor_hint(3), None);
+        assert_eq!(single_monitor_hint(0), None);
+    }
 
     #[test]
     fn captions_say_programm_and_vorschau_and_the_mode_is_called_einzelseite() {
